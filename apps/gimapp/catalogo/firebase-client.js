@@ -9,7 +9,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
-import { doc, getDoc, serverTimestamp, setDoc } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import { doc, getDoc, serverTimestamp, setDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { APP_CONFIG } from '../config.js';
 import { getFirebaseServices } from '../firebase.js';
 
@@ -62,7 +62,7 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
       lastName: text(lastName),
       phone: text(phone),
       email: user.email || null,
-      birthDate,
+      birthDate: Timestamp.fromDate(new Date(`${birthDate}T12:00:00`)),
       requestedTurnIds: [...new Set(turnIds)],
       status: 'pending',
       privacyPolicyVersion: APP_CONFIG.privacyPolicyVersion,
