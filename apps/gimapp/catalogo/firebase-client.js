@@ -48,7 +48,7 @@ function assertClientRegistrationEnabled() {
 function validateClientProfile({ firstName, lastName, phone, birthDate, turnIds, email, consented }) {
   if (text(firstName).length < 2 || text(lastName).length < 2 || text(phone).length < 6) throw new Error('Completá nombre, apellido y teléfono.');
   if (!text(email) || !/^\S+@\S+\.\S+$/.test(text(email))) throw new Error('Ingresá un correo electrónico válido.');
-  const birth = new Date(\`${birthDate}T12:00:00\`);
+  const birth = new Date(`${birthDate}T12:00:00`);
   const adultLimit = new Date();
   adultLimit.setFullYear(adultLimit.getFullYear() - 18);
   if (!birthDate || Number.isNaN(birth.getTime()) || birth > adultLimit) throw new Error('GimAPP admite por ahora solo personas de 18 años o más.');
@@ -83,7 +83,7 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
       lastName: text(lastName),
       phone: text(phone),
       email: user.email || null,
-      birthDate: Timestamp.fromDate(new Date(\`${birthDate}T12:00:00\`)),
+      birthDate: Timestamp.fromDate(new Date(`${birthDate}T12:00:00`)),
       requestedTurnIds: [...new Set(turnIds)],
       status: 'pending',
       privacyPolicyVersion: APP_CONFIG.privacyPolicyVersion,
