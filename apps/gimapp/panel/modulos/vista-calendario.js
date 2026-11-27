@@ -22,6 +22,16 @@ function savePreferences() {
   try { localStorage.setItem(activeKey, JSON.stringify(preferences)); } catch {}
 }
 
+export function calendarShowsOnlyScheduledDays(gymId, userId) {
+  loadPreferences(`gimapp-calendar-view-v1:${gymId}:${userId}`);
+  return preferences.onlyWithTurns;
+}
+export function setCalendarShowsOnlyScheduledDays(gymId, userId, value) {
+  loadPreferences(`gimapp-calendar-view-v1:${gymId}:${userId}`);
+  preferences.onlyWithTurns = Boolean(value);
+  savePreferences();
+}
+
 export function calendarViewHtml({ month, turns, dateKey, esc, gymId, userId }) {
   const key = `gimapp-calendar-view-v1:${gymId}:${userId}`;
   loadPreferences(key);
@@ -48,7 +58,7 @@ export function calendarViewHtml({ month, turns, dateKey, esc, gymId, userId }) 
     return `<button class="calendar-cell ${date.getMonth() !== month.getMonth() ? 'outside' : ''}" data-date="${dateKey(date)}"><span class="day-number">${date.getDate()}</span><span class="day-turn-count">${dayTurns.length} ${dayTurns.length === 1 ? 'turno' : 'turnos'}</span>${preview}${more}</button>`;
   }).join('')).join('');
 
-  const settings = `<details class="calendar-day-settings" ${settingsOpen ? 'open' : ''}><summary class="button small">Días visibles</summary><div class="calendar-settings-panel"><label class="calendar-only-turns"><input type="checkbox" class="calendar-only-turn-days" ${preferences.onlyWithTurns ? 'checked' : ''}> Solo días con turnos</label><div class="calendar-day-options">${WEEKDAYS.map((day,index) => `<label><input type="checkbox" class="calendar-day-choice" value="${index}" ${preferences.days.includes(index) ? 'checked' : ''}> ${day}</label>`).join('')}</div><p class="small muted">Elegí qué días mostrar. Las columnas seleccionadas ocuparán el ancho disponible.</p></div></details>`;
+  const settings = `<details class="calendar-day-settings" ${settingsOpen ? 'open' : ''}><summary class="button small">Días visibles</summary><div class="calendar-settings-panel"><div class="calendar-day-options">${WEEKDAYS.map((day,index) => `<label><input type="checkbox" class="calendar-day-choice" value="${index}" ${preferences.days.includes(index) ? 'checked' : ''}> ${day}</label>`).join('')}</div><p class="small muted">Elegí qué días mostrar. Las columnas seleccionadas ocuparán el ancho disponible.</p></div></details>`;
   const formattedMonth = new Intl.DateTimeFormat('es-AR', { month:'long', year:'numeric' }).format(month);
   const monthLabel = formattedMonth.charAt(0).toLocaleUpperCase('es-AR') + formattedMonth.slice(1);
   const columns = Math.max(1, visibleDays.length);
@@ -61,9 +71,9 @@ export function bindCalendarSettings(app, gymId, userId, rerender, toast) {
   boundApps.add(app);
   app.addEventListener('change', event => {
     const target = event.target;
-    if (!target.matches('.calendar-day-choice, .calendar-only-turn-days')) return;
+    if (!target.matches('.calendar-day-choice, .calendar-only-turn-days, .calendar-config-only-attention')) return;
     loadPreferences(`gimapp-calendar-view-v1:${gymId}:${userId}`);
-    if (target.matches('.calendar-only-turn-days')) {
+    if (target.matches('.calendar-only-turn-days, .calendar-config-only-attention')) {
       preferences.onlyWithTurns = target.checked;
     } else {
       const selected = [...app.querySelectorAll('.calendar-day-choice:checked')].map(input => Number(input.value));
