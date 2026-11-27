@@ -39,9 +39,12 @@ function googleProvider() {
 }
 export function catalogGymId() { return new URLSearchParams(window.location.search).get('gym') || ''; }
 
-function assertClientRegistrationEnabled() {
-  if (!APP_CONFIG.clientRegistrationEnabled || !APP_CONFIG.privacyPolicyVersion) {
-    throw new Error('La creación de cuentas todavía no está habilitada. El gimnasio debe completar y publicar la política de privacidad antes de recibir datos de clientes.');
+function assertClientRegistrationEnabled(catalog) {
+  if (catalog?.clientRegistrationEnabled !== true || !catalog?.privacyPolicyVersion) {
+    throw new Error('Este gimnasio todavía no habilitó las altas de clientes en su catálogo.');
+  }
+  if (catalog.clientRegistrationMode === 'test' && catalog.privacyPolicyVersion !== 'test-only-v1') {
+    throw new Error('La configuración de prueba del catálogo no es válida. Pedí al gimnasio que vuelva a guardar su publicación');
   }
 }
 
@@ -66,13 +69,13 @@ export async function loadPublicCatalog(gymId = catalogGymId()) {
   const { db } = await getFirebaseServices();
   const snapshot = await getDoc(doc(db, 'publicCatalog', gymId));
   if (!snapshot.exists() || snapshot.data().published !== true) throw new Error('Este catálogo no está disponible. Pedí al gimnasio su enlace actualizado');
-  return { gymId, ...snapshot.data() };
+  return { ...snapshot.data(), gymId };
 }
 
-async function saveInitialRequest({ user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure }) {
+async function saveInitialRequest({ user, gymId, catalog, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure }) {
   try {
     validateClientProfile({ firstName, lastName, phone, birthDate, turnIds, email: user.email, consented });
-    const catalog = await loadPublicCatalog(gymId);
+    assertClientRegistrationEnabled(catalog);
     const validTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
     if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
     const { db } = await getClientServices();
@@ -95,7 +98,7 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
       birthDate: Timestamp.fromDate(new Date(`${birthDate}T12:00:00`)),
       requestedTurnIds: [...new Set(turnIds)],
       status: 'pending',
-      privacyPolicyVersion: APP_CONFIG.privacyPolicyVersion,
+      privacyPolicyVersion: catalog.privacyPolicyVersion,
       consentGiven: true,
       consentedAt: serverTimestamp(),
       createdAt: serverTimestamp(),
@@ -109,20 +112,22 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
 }
 
 export async function registerClientWithPassword({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, email, password, consented }) {
-  assertClientRegistrationEnabled();
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
+  const catalog = await loadPublicCatalog(gymId);
+  assertClientRegistrationEnabled(catalog);
   validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email, password, consented });
   const { auth } = await getClientServices();
   const credential = await createUserWithEmailAndPassword(auth, text(email), password);
-  return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: true });
+  return saveInitialRequest({ user: credential.user, gymId, catalog, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: true });
 }
 
 export async function registerClientWithGoogle({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, consented }) {
-  assertClientRegistrationEnabled();
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
+  const catalog = await loadPublicCatalog(gymId);
+  assertClientRegistrationEnabled(catalog);
   const { auth } = await getClientServices();
   const credential = await signInWithPopup(auth, googleProvider());
-  return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: getAdditionalUserInfo(credential)?.isNewUser === true });
+  return saveInitialRequest({ user: credential.user, gymId, catalog, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: getAdditionalUserInfo(credential)?.isNewUser === true });
 }
 
 export async function signInClientWithPassword({ email, password }) {
