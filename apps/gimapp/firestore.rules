@@ -66,10 +66,11 @@ service cloud.firestore {
     function validClientTurnRequestUpdate(gymId) {
       return signedIn()
         && resource.data.clientUid == request.auth.uid
-        && resource.data.status == 'approved'
-        && exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
-        && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
-        && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active'
+        && resource.data.status in ['approved', 'rejected']
+        && (resource.data.status == 'rejected'
+          || (exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
+            && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
+            && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active'))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestedTurnIds', 'status', 'updatedAt'])
         && request.resource.data.status == 'pending'
         && request.resource.data.updatedAt is timestamp
