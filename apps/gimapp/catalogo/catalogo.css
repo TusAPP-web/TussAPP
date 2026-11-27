@@ -20,3 +20,12 @@
 .schedule-option small{color:var(--muted);font-size:11px}
 .schedule-option.unavailable{opacity:.62}
 @media(max-width:650px){.catalog-login{top:8px;bottom:8px;width:calc(100% - 16px);max-height:calc(100dvh - 16px);padding:16px;border-radius:14px}.catalog-login .form-grid{grid-template-columns:1fr;gap:0}.catalog-login h2{font-size:22px}.catalog-login .field{margin-top:9px}.schedule-options{padding:9px}.catalog-login .button{width:100%}}
+
+
+/* Legibilidad del panel de acceso del catálogo sobre el fondo fotográfico. */
+.catalog-login p,
+.catalog-login .muted{color:var(--muted)!important}
+.catalog-login .notice{color:#604a24!important;background:#fff7e9;border-color:#f0dfbd}
+.catalog-login .form-message{color:#33483c!important}
+.catalog-login .text-link{color:var(--green-dark)!important}
+.catalog-login .small{color:var(--muted)!important}
