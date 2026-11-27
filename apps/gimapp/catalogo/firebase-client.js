@@ -45,17 +45,20 @@ function assertClientRegistrationEnabled() {
   }
 }
 
-function validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email, password, consented }) {
+function validateClientProfile({ firstName, lastName, phone, birthDate, turnIds, email, consented }) {
   if (text(firstName).length < 2 || text(lastName).length < 2 || text(phone).length < 6) throw new Error('Completá nombre, apellido y teléfono.');
-  if (!text(email) || !/^\\S+@\\S+\\.\\S+$/.test(text(email))) throw new Error('Ingresá un correo electrónico válido.');
-  if (typeof password !== 'string' || password.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
-  const birth = new Date(`${birthDate}T12:00:00`);
+  if (!text(email) || !/^\S+@\S+\.\S+$/.test(text(email))) throw new Error('Ingresá un correo electrónico válido.');
+  const birth = new Date(\`${birthDate}T12:00:00\`);
   const adultLimit = new Date();
   adultLimit.setFullYear(adultLimit.getFullYear() - 18);
   if (!birthDate || Number.isNaN(birth.getTime()) || birth > adultLimit) throw new Error('GimAPP admite por ahora solo personas de 18 años o más.');
   if (!Array.isArray(turnIds) || turnIds.length === 0 || turnIds.length > 8) throw new Error('Elegí entre 1 y 8 horarios publicados.');
   if (new Set(turnIds).size !== turnIds.length) throw new Error('Hay horarios repetidos en la selección.');
-  if (consented !== true) throw new Error('Antes de enviar, leé y aceptá la información de privacidad.');
+  if (consented !== true) throw new Error('Antes de enviar, leé y aceptá la información de privacidad');
+}
+function validateRegistration({ password, ...profile }) {
+  validateClientProfile(profile);
+  if (typeof password !== 'string' || password.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
 }
 
 export async function loadPublicCatalog(gymId = catalogGymId()) {
@@ -67,12 +70,12 @@ export async function loadPublicCatalog(gymId = catalogGymId()) {
 }
 
 async function saveInitialRequest({ user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure }) {
-  validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email:user.email, password:'valid', consented });
-  const catalog = await loadPublicCatalog(gymId);
-  const validTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
-  if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
-  const { db } = await getClientServices();
   try {
+    validateClientProfile({ firstName, lastName, phone, birthDate, turnIds, email: user.email, consented });
+    const catalog = await loadPublicCatalog(gymId);
+    const validTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
+    if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
+    const { db } = await getClientServices();
     if (!user.emailVerified && user.email) await sendEmailVerification(user);
     await setDoc(doc(db, 'gyms', gymId, 'requests', user.uid), {
       clientUid: user.uid,
@@ -80,7 +83,7 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
       lastName: text(lastName),
       phone: text(phone),
       email: user.email || null,
-      birthDate: Timestamp.fromDate(new Date(`${birthDate}T12:00:00`)),
+      birthDate: Timestamp.fromDate(new Date(\`${birthDate}T12:00:00\`)),
       requestedTurnIds: [...new Set(turnIds)],
       status: 'pending',
       privacyPolicyVersion: APP_CONFIG.privacyPolicyVersion,
