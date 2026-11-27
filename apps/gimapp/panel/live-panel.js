@@ -1,6 +1,6 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
 import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile } from './data.js';
-import { calendarViewHtml, bindCalendarSettings } from './modulos/vista-calendario.js';
+import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#main-nav');
@@ -30,25 +30,45 @@ async function load() {
 
 function home() {
   const tasks = state.requests.length ? `<section class="card home-tasks"><div class="card-head"><h2>Tareas pendientes</h2><span class="status pending">${state.requests.length} pendientes</span></div>${state.requests.map(item => `<div class="task-item"><span class="task-icon">✳</span><div><b>Solicitud de ${esc(`${item.firstName} ${item.lastName}`)}</b><p>Esperando revisión.</p><a href="#" data-page="solicitudes">Revisar →</a></div></div>`).join('')}</section>` : '';
-  return `${heading('Inicio', 'Calendario y tareas que necesitan atención')}${tasks}${calendarViewHtml({ month, turns: state.catalog.turns, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
+  return `<div class="page-heading home-page-heading"><div><h1>Inicio</h1></div></div>${tasks}${calendarViewHtml({ month, turns: state.catalog.turns, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
 }
 function requestsPage() { return `${heading('Solicitudes', 'Revisá los datos y horarios antes de decidir.')}<section class="card"><div class="card-head"><h2>Altas pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => `<tr><td>${person(`${item.firstName} ${item.lastName}`)}</td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${esc((item.requestedTurnIds || []).join(', '))}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>`).join(''), ['Cliente', 'Contacto', 'Turnos solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`; }
 function clientsPage() { return `${heading('Clientes', 'Lista previa con ID, nombre y apellido.')}<section class="card">${state.clients.length ? table(state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td></tr>`).join(''), ['ID', 'Nombre y apellido']) : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`; }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
 function datePage() { const turns = turnsForDate(selectedDate); return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'Abrí un turno para pasar asistencia.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card">${turns.length ? turns.map(turn => { const clients = state.clients.filter(client => (client.assignedTurnIds || []).includes(turn.id)); return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, Number(turn.capacity) - clients.length)} vacantes</span></div><div class="roster">${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span><button class="button small" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button></div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}</div></div>`; }).join('') : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>'}</section>`; }
 function cashPage() { const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
-function settingsPage() {
-  const turns = state.catalog.turns || [];
-  const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-  const rows = turns.map((turn, index) => `<div class="schedule-editor-row" data-schedule-row data-turn-id="${esc(turn.id)}" data-enrolled="${Number(turn.enrolled)||0}" data-waitlist="${turn.waitlist !== false}">
+function scheduleRowHtml(turn = {}) {
+  const days = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+  return `<div class="schedule-editor-row" data-schedule-row data-turn-id="${esc(turn.id || '')}" data-enrolled="${Number(turn.enrolled)||0}" data-waitlist="${turn.waitlist !== false}">
     <label class="field">Día<select class="select schedule-day">${days.map(day => `<option ${turn.day === day ? 'selected' : ''}>${day}</option>`).join('')}</select></label>
-    <label class="field">Desde<input class="schedule-start" type="time" value="${esc(turn.start)}"></label>
-    <label class="field">Hasta<input class="schedule-end" type="time" value="${esc(turn.end)}"></label>
-    <label class="field">Disciplina<input class="schedule-discipline" value="${esc(turn.discipline)}"></label>
+    <label class="field">Desde<input class="schedule-start" type="time" value="${esc(turn.start || '08:00')}"></label>
+    <label class="field">Hasta<input class="schedule-end" type="time" value="${esc(turn.end || '09:00')}"></label>
+    <label class="field">Disciplina<input class="schedule-discipline" value="${esc(turn.discipline || '')}" placeholder="Ej. Funcional"></label>
     <label class="field">Instructor (opcional)<input class="schedule-instructor" value="${esc(turn.instructor || '')}" placeholder="Nombre del instructor"></label>
     <label class="field">Cupo<input class="schedule-capacity" type="number" min="1" value="${Number(turn.capacity) || 10}"></label>
     <button class="button small danger" type="button" data-action="remove-schedule-row">Quitar</button>
-  </div>`).join('');
+  </div>`;
+}
+function scheduleDayGroupHtml(day, turns) {
+  const dayTurns = turns.filter(turn => turn.day === day).sort((a,b) => String(a.start).localeCompare(String(b.start)));
+  const rows = dayTurns.map(scheduleRowHtml).join('');
+  const countLabel = dayTurns.length === 0 ? 'Sin horarios' : `${dayTurns.length} ${dayTurns.length === 1 ? 'horario' : 'horarios'}`;
+  return `<details class="schedule-day-group" data-schedule-day-group="${day}"><summary><span>${day}</span><span class="schedule-day-count" data-schedule-count>${countLabel}</span></summary><div class="schedule-day-content"><div class="schedule-day-rows">${rows || '<p class="small muted schedule-empty-day">Todavía no hay horarios este día.</p>'}</div><button class="button small schedule-add-day" data-action="add-schedule-row" data-day="${day}">＋ Agregar horario</button></div></details>`;
+}
+function refreshScheduleDayCount(group) {
+  if (!group) return;
+  const count = group.querySelectorAll('[data-schedule-row]').length;
+  const label = count === 0 ? 'Sin horarios' : `${count} ${count === 1 ? 'horario' : 'horarios'}`;
+  const counter = group.querySelector('[data-schedule-count]');
+  if (counter) counter.textContent = label;
+  group.querySelector('.schedule-empty-day')?.remove();
+  if (!count && !group.querySelector('.schedule-empty-day')) group.querySelector('.schedule-day-rows')?.insertAdjacentHTML('beforeend','<p class="small muted schedule-empty-day">Todavía no hay horarios este día.</p>');
+}
+function settingsPage() {
+  const turns = state.catalog.turns || [];
+  const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const groups = days.map(day => scheduleDayGroupHtml(day, turns)).join('');
+  const onlyAttentionDays = calendarShowsOnlyScheduledDays(membership.gymId, user.uid);
   return `${heading('Configuración', 'Datos del gimnasio y horarios de actividades.')}
     <section class="card">
       <div class="card-head"><h2>Datos del gimnasio</h2></div>
@@ -56,12 +76,15 @@ function settingsPage() {
       <label class="field">Plazo de aviso de ausencia (horas)<input id="absence-hours" type="number" min="0" value="${Number(state.gym.absenceNoticeHours || 12)}"></label>
       <button class="button primary" data-action="save-gym">Guardar configuración</button>
     </section>
-    <section class="card" style="margin-top:16px">
+    <section class="card calendar-home-preference">
+      <div class="card-head"><h2>Calendario de Inicio</h2></div>
+      <label class="consent calendar-attendance-toggle"><input class="calendar-config-only-attention" type="checkbox" ${onlyAttentionDays ? 'checked' : ''}><span><b>Mostrar solo días con atención configurada</b><small>Desactivado: se muestra el mes completo, incluidos los días sin horarios.</small></span></label>
+    </section>
+    <section class="card schedule-settings-card">
       <div class="card-head"><h2>Horarios de actividades</h2></div>
-      <p class="small muted">Configurá los días, horarios, disciplinas e instructores. El instructor es opcional.</p>
+      <p class="small muted">Tocá un día para abrir o cerrar sus horarios. Cada día permanece plegado hasta que lo selecciones.</p>
       <label class="consent"><input id="allow-overlaps" type="checkbox" ${state.catalog.allowScheduleOverlaps ? 'checked' : ''}><span>Permitir superposición de horarios (distintas disciplinas o instructores).</span></label>
-      <div id="schedule-editor">${rows || '<p class="small muted">Todavía no hay horarios configurados.</p>'}</div>
-      <button class="button" data-action="add-schedule-row">＋ Agregar horario</button>
+      <div id="schedule-editor" class="schedule-day-groups">${groups}</div>
       <div class="section-label">Publicación del catálogo</div>
       <label class="field">Nombre público<input id="catalog-name" value="${esc(state.catalog.gymName || state.gym.name)}"></label>
       <label class="consent"><input id="catalog-published" type="checkbox" ${state.catalog.published ? 'checked' : ''}><span>Publicar estos horarios para clientes.</span></label>
@@ -70,9 +93,23 @@ function settingsPage() {
 }
 function plansPage() { return `${heading('Planes de GimAPP', 'Los cobros se configurarán más adelante.')}<section class="card"><h2>Plan actual: ${esc(state.gym.plan || 'free')}</h2><p class="muted">Para consultas sobre Pro o Gold: <a href="mailto:tusappasistente@gmail.com">tusappasistente@gmail.com</a>.</p></section>`; }
 function view() { return ({ inicio: home, solicitudes: requestsPage, clientes: clientsPage, fecha: datePage, caja: cashPage, configuracion: settingsPage, planes: plansPage }[page] || home)(); }
-async function render() { app.innerHTML = '<div class="empty"><strong>Cargando…</strong></div>'; try { await load(); nav.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page)); app.innerHTML = view(); bindCalendarSettings(app, membership.gymId, user.uid, render, toast); } catch (error) { app.innerHTML = `<div class="empty"><strong>No se pudieron cargar los datos</strong>${esc(error.message)}</div>`; } }
+async function render() { app.innerHTML = '<div class="empty"><strong>Cargando…</strong></div>'; try { await load(); nav.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page)); document.querySelector('.page-content')?.classList.toggle('home-page-content', page === 'inicio'); app.innerHTML = view(); bindCalendarSettings(app, membership.gymId, user.uid, render, toast); } catch (error) { app.innerHTML = `<div class="empty"><strong>No se pudieron cargar los datos</strong>${esc(error.message)}</div>`; } }
 
 nav.addEventListener('click', event => { const item = event.target.closest('[data-page]'); if (item) { page = item.dataset.page; render(); } });
+app.addEventListener('change', event => {
+  const select = event.target.closest('.schedule-day');
+  if (!select) return;
+  const row = select.closest('[data-schedule-row]');
+  const source = row?.closest('[data-schedule-day-group]');
+  const destination = app.querySelector(`[data-schedule-day-group="${select.value}"]`);
+  if (!row || !source || !destination || source === destination) return;
+  source.querySelector('.schedule-day-rows')?.append(row);
+  destination.querySelector('.schedule-day-rows')?.append(row);
+  destination.open = true;
+  refreshScheduleDayCount(source);
+  refreshScheduleDayCount(destination);
+});
+
 document.addEventListener('click', async event => {
   const button = event.target.closest('[data-action], [data-date], [data-page], [data-close]'); if (!button) return;
   if (button.dataset.page) { event.preventDefault(); page = button.dataset.page; render(); return; }
@@ -87,15 +124,21 @@ document.addEventListener('click', async event => {
   if (action === 'new-cash') openModal('Registrar movimiento', '<label class="field">Tipo<select id="cash-type" class="select"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></label><label class="field">Importe<input id="cash-amount" type="number" min="1"></label><label class="field">Categoría<input id="cash-category"></label><label class="field">Detalle<input id="cash-note"></label><label class="field">Fecha<input id="cash-date" type="date" value="' + dateKey(new Date()) + '"></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="save-cash">Guardar</button>');
   if (action === 'save-cash') { await addCashEntry({ gymId: membership.gymId, type: document.querySelector('#cash-type').value, amount: document.querySelector('#cash-amount').value, category: document.querySelector('#cash-category').value, note: document.querySelector('#cash-note').value, date: document.querySelector('#cash-date').value, actorUid: user.uid }); modal.close(); toast('Movimiento guardado.'); render(); }
   if (action === 'add-schedule-row') {
-    const editor = document.querySelector('#schedule-editor');
-    editor.querySelector('.muted')?.remove();
-    const row = document.createElement('div');
-    row.className = 'schedule-editor-row';
-    row.setAttribute('data-schedule-row', '');
-    row.innerHTML = `<label class="field">Día<select class="select schedule-day">${['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'].map(day => `<option>${day}</option>`).join('')}</select></label><label class="field">Desde<input class="schedule-start" type="time" value="08:00"></label><label class="field">Hasta<input class="schedule-end" type="time" value="09:00"></label><label class="field">Disciplina<input class="schedule-discipline" placeholder="Ej. Funcional"></label><label class="field">Instructor (opcional)<input class="schedule-instructor" placeholder="Nombre del instructor"></label><label class="field">Cupo<input class="schedule-capacity" type="number" min="1" value="10"></label><button class="button small danger" type="button" data-action="remove-schedule-row">Quitar</button>`;
-    editor.append(row);
+    const day = button.dataset.day || 'Lunes';
+    const group = app.querySelector(`[data-schedule-day-group="${day}"]`);
+    const editor = group?.querySelector('.schedule-day-rows');
+    if (!group || !editor) { toast('No se encontró el día seleccionado.'); return; }
+    editor.querySelector('.schedule-empty-day')?.remove();
+    editor.insertAdjacentHTML('beforeend', scheduleRowHtml({ day, start:'08:00', end:'09:00', capacity:10 }));
+    group.open = true;
+    refreshScheduleDayCount(group);
   }
-  if (action === 'remove-schedule-row') button.closest('[data-schedule-row]')?.remove();
+  if (action === 'remove-schedule-row') {
+    const row = button.closest('[data-schedule-row]');
+    const group = row?.closest('[data-schedule-day-group]');
+    row?.remove();
+    refreshScheduleDayCount(group);
+  }
   if (action === 'save-schedule') {
     const turns = [...document.querySelectorAll('[data-schedule-row]')].map((row, index) => ({
       id: row.dataset.turnId || `turn-${Date.now()}-${index}`,
