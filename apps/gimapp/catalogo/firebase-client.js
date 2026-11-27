@@ -1,5 +1,10 @@
 // GimAPP · registro y acceso de clientes mediante Firebase Authentication.
+import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
 import {
+  browserLocalPersistence,
+  getAuth,
+  onAuthStateChanged,
+  setPersistence,
   createUserWithEmailAndPassword,
   deleteUser,
   getAdditionalUserInfo,
@@ -9,9 +14,22 @@ import {
   signInWithPopup,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
-import { doc, getDoc, serverTimestamp, setDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import { doc, getDoc, getFirestore, serverTimestamp, setDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { APP_CONFIG } from '../config.js';
 import { getFirebaseServices } from '../firebase.js';
+
+let clientServicesPromise;
+async function getClientServices() {
+  if (!APP_CONFIG.firebaseConfigured) throw new Error('Firebase todavía no está configurado.');
+  if (!clientServicesPromise) {
+    const app = getApps().find(item => item.name === 'GimAPPClient')
+      || initializeApp(APP_CONFIG.firebase, 'GimAPPClient');
+    const auth = getAuth(app);
+    clientServicesPromise = setPersistence(auth, browserLocalPersistence)
+      .then(() => ({ auth, db: getFirestore(app) }));
+  }
+  return clientServicesPromise;
+}
 
 function text(value) { return String(value || '').trim().replace(/\\s+/g, ' '); }
 function googleProvider() {
@@ -82,7 +100,7 @@ export async function registerClientWithPassword({ gymId = catalogGymId(), first
   assertClientRegistrationEnabled();
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
   validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email, password, consented });
-  const { auth } = await getFirebaseServices();
+  const { auth } = await getClientServices();
   const credential = await createUserWithEmailAndPassword(auth, text(email), password);
   return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: true });
 }
@@ -90,25 +108,25 @@ export async function registerClientWithPassword({ gymId = catalogGymId(), first
 export async function registerClientWithGoogle({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, consented }) {
   assertClientRegistrationEnabled();
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
-  const { auth } = await getFirebaseServices();
+  const { auth } = await getClientServices();
   const credential = await signInWithPopup(auth, googleProvider());
   return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: getAdditionalUserInfo(credential)?.isNewUser === true });
 }
 
 export async function signInClientWithPassword({ email, password }) {
-  const { auth } = await getFirebaseServices();
+  const { auth } = await getClientServices();
   return signInWithEmailAndPassword(auth, text(email), password);
 }
 
 export async function signInClientWithGoogle() {
-  const { auth } = await getFirebaseServices();
+  const { auth } = await getClientServices();
   return signInWithPopup(auth, googleProvider());
 }
 
 export async function loadClientPortalData({ gymId = catalogGymId(), user }) {
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
   if (!user?.uid) throw new Error('La sesión del cliente no está disponible.');
-  const { db } = await getFirebaseServices();
+  const { db } = await getClientServices();
   const readOwnDoc = async reference => {
     try {
       const snapshot = await getDoc(reference);
@@ -127,6 +145,16 @@ export async function loadClientPortalData({ gymId = catalogGymId(), user }) {
 }
 
 export async function signOutClient() {
-  const { auth } = await getFirebaseServices();
+  const { auth } = await getClientServices();
   await signOut(auth);
+}
+
+export async function getCurrentClientUser() {
+  const { auth } = await getClientServices();
+  return new Promise(resolve => {
+    const unsubscribe = onAuthStateChanged(auth, user => {
+      unsubscribe();
+      resolve(user);
+    }, () => resolve(null));
+  });
 }
