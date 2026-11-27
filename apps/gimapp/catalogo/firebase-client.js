@@ -194,6 +194,7 @@ export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds
   await updateDoc(requestRef, {
     requestedTurnIds: selectedIds,
     status: 'pending',
+    rejectionMessage: null,
     updatedAt: serverTimestamp(),
   });
   return { requestId: user.uid };
