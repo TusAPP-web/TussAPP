@@ -7,3 +7,30 @@
 .catalog-hero .help-asterisk{color:#fff}
 
 .schedule-editor-row{display:grid;grid-template-columns:1fr 110px 110px 1.2fr 1.2fr 80px auto;gap:9px;align-items:end;padding:12px 0;border-bottom:1px solid var(--line)}.schedule-editor-row .field{margin:0}.schedule-editor-row .button{margin-bottom:12px}@media(max-width:900px){.schedule-editor-row{grid-template-columns:repeat(2,minmax(0,1fr))}.schedule-editor-row .button{margin:0 0 12px}}
+
+/* Menú móvil desplegable: el panel se superpone y no cambia el ancho del contenido. */
+.mobile-menu-toggle,.mobile-menu-backdrop{display:none}
+@media(max-width:650px){
+  .mobile-menu-toggle{display:flex;flex-direction:column;justify-content:center;gap:4px;flex:none;width:38px;height:38px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .mobile-menu-toggle span{display:block;width:100%;height:2px;border-radius:2px;background:var(--green-dark)}
+  .topbar{justify-content:flex-start;gap:10px}
+  .topbar>div:first-of-type{min-width:0;flex:1}
+  .top-actions{flex:none}
+  .sidebar{width:min(280px,85vw);padding:22px 16px;transform:translateX(-105%);transition:transform .22s ease;z-index:20;box-shadow:12px 0 35px #18251f20}
+  .sidebar .brand{justify-content:flex-start}
+  .sidebar .brand>span:last-child{display:block}
+  .sidebar nav{margin-top:34px}
+  .sidebar .nav-item{justify-content:flex-start;padding:0 12px}
+  .sidebar .nav-item span{display:inline;font-size:13px}
+  .sidebar .badge{display:inline-block}
+  .sidebar-bottom .gym-chip{justify-content:flex-start}
+  .sidebar-bottom .gym-chip span:not(.avatar){display:block}
+  .sidebar .side-link{display:inline-block}
+  .main-area{margin-left:0;width:100%}
+  .mobile-menu-backdrop{position:fixed;inset:0;z-index:19;border:0;padding:0;background:#18251f70;opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s ease}
+  body.mobile-menu-open .sidebar{transform:translateX(0)}
+  body.mobile-menu-open .mobile-menu-backdrop{display:block;opacity:1;visibility:visible}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar,.mobile-menu-backdrop{transition:none}
+}
