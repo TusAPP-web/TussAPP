@@ -13,14 +13,76 @@ let demo={requests:[],waitlist:[],absences:[],recoveries:[],selected:[]};
 function catalogStatus(){return publicCatalog?`<p class="notice" id="catalog-status">Catálogo de <b>${escapeHtml(publicCatalog.gymName||'Gimnasio')}</b>. Aquí podés consultar los horarios publicados y acceder con tu cuenta de cliente.</p>`:`<p class="notice" id="catalog-status">${escapeHtml(catalogLoadError||'No se pudo cargar el catálogo publicado.')}</p>`;}
 function publicTurns(){return Array.isArray(publicCatalog?.turns)?publicCatalog.turns.map(t=>({...t,capacity:Number(t.capacity)||0,enrolled:Number(t.enrolled)||0,waitlist:Boolean(t.waitlist)})).filter(t=>t.id&&t.day&&t.start&&t.end):[];}
 function scheduleOptions(){const turns=publicTurns();if(!turns.length)return '<p class="notice">El gimnasio todavía no publicó turnos disponibles. No podés seleccionar horarios hasta que el dueño publique su configuración.</p>';return `<fieldset class="schedule-options"><legend>Días y horarios que querés solicitar</legend>${weekdays.map(day=>{const dayTurns=turns.filter(t=>t.day===day);return dayTurns.length?`<div class="schedule-day"><b>${day}</b>${dayTurns.map(t=>{const vacant=Math.max(0,t.capacity-t.enrolled),canSelect=vacant>0||t.waitlist;return `<label class="schedule-option ${canSelect?'':'unavailable'}"><input type="checkbox" name="schedule" value="${escapeHtml(t.id)}" ${canSelect?'':'disabled'}><span><strong>${escapeHtml(t.start)}–${escapeHtml(t.end)} · ${escapeHtml(t.discipline)}${t.instructor?` · ${escapeHtml(t.instructor)}`:''}</strong><small>${vacant>0?`${vacant} vacante${vacant===1?'':'s'}`:t.waitlist?'Completo · permite lista de espera':'Completo · sin vacantes'}</small></span></label>`;}).join('')}</div>`:'';}).join('')}</fieldset>`;}
+function authErrorMessage(error){
+ const code=error?.code||'';
+ if(code==='auth/invalid-credential'||code==='auth/wrong-password'||code==='auth/user-not-found')return 'El correo o la contraseña no son correctos.';
+ if(code==='auth/email-already-in-use')return 'Ya existe una cuenta con ese correo. Elegí Iniciar sesión.';
+ if(code==='auth/weak-password')return 'La contraseña es demasiado débil. Usá al menos 6 caracteres.';
+ if(code==='auth/too-many-requests')return 'Hubo demasiados intentos. Esperá un momento y volvé a probar.';
+ if(code==='auth/network-request-failed')return 'No se pudo conectar. Revisá tu conexión a internet.';
+ if(code==='permission-denied'||code==='firestore/permission-denied')return 'Firebase rechazó la operación. Hay que revisar que las reglas de Firestore estén publicadas.';
+ return error?.message||'No se pudo completar la operación.';
+}
 function show(mode='login'){
- const create=mode==='create';privacyAccepted=false;panel.classList.remove('portal-mode');
- host.innerHTML=`${catalogStatus()}<h2>${create?'Crear una cuenta':'Iniciar sesión'}</h2><p class="muted small">${create?'Completá tus datos y elegí los horarios que querés solicitar. El alta queda pendiente de revisión.':'Ingresá con correo, teléfono o ID de cliente.'}</p><form id="client-form">${create?`<div class="form-grid"><label class="field">Nombre<input name="first" required></label><label class="field">Apellido<input name="last" required></label></div><label class="field">Teléfono<input name="phone" type="tel" required></label><label class="field">Fecha de nacimiento<input name="birthDate" type="date" max="${todayLocal()}" required></label>`:`<label class="field">Correo, teléfono o ID<input name="identity" required autocomplete="username"></label>`}${create?`${emailField}${passwordField}`:passwordField}${create?`${scheduleOptions()}<button class="button full" type="button" id="open-privacy">Leer información de privacidad y consentir</button><p class="small muted" id="privacy-state">Todavía no aceptaste el consentimiento.</p><label class="consent"><input type="checkbox" name="truthful" required><span>Declaro que la información que proporcioné es completa, correcta y actualizada.</span></label><label class="consent"><input type="checkbox" name="adult" required><span>Declaro que tengo 18 años o más. GimAPP admite por ahora solo personas adultas.</span></label>`:''}<button class="button primary full" type="submit">${create?'Enviar solicitud':'Ingresar'}</button></form><p class="form-message" aria-live="polite"></p><div id="demo-portal-link"></div><button class="text-link" id="mode-toggle">${create?'Ya tengo cuenta':'Crear una cuenta'} →</button>`;
+ const create=mode==='create';
+ privacyAccepted=false;
+ panel.classList.remove('portal-mode');
+ const registrationDisabled=!APP_CONFIG.clientRegistrationEnabled||!APP_CONFIG.privacyPolicyVersion;
+ const passwordMarkup=create?passwordField.replace('current-password','new-password'):passwordField;
+ const identityField=create?'':'<label class="field">Correo electrónico<input name="identity" type="email" required autocomplete="username"></label>';
+ const profileFields=create?`<div class="form-grid"><label class="field">Nombre<input name="first" required minlength="2"></label><label class="field">Apellido<input name="last" required minlength="2"></label></div><label class="field">Teléfono<input name="phone" type="tel" required minlength="6"></label><label class="field">Fecha de nacimiento<input name="birthDate" type="date" max="${todayLocal()}" required></label>`:'';
+ const accountFields=create?`${emailField}${passwordMarkup}`:passwordMarkup;
+ const registrationNotice=create&&registrationDisabled?'<p class="notice">La creación de cuentas está pausada hasta completar y publicar la política de privacidad del servicio. No se enviarán tus datos todavía.</p>':'';
+ const disabledAttr=create&&registrationDisabled?'disabled':'';
+ host.innerHTML=`${catalogStatus()}${registrationNotice}<h2>${create?'Crear una cuenta':'Iniciar sesión'}</h2><p class="muted small">${create?'Completá tus datos y elegí los horarios que querés solicitar. El gimnasio revisará el alta.':'Ingresá con el correo registrado en este gimnasio.'}</p><form id="client-form">${profileFields}${identityField}${accountFields}${create?${scheduleOptions()}+'<button class="button full" type="button" id="open-privacy">Leer información de privacidad y consentir</button><p class="small muted" id="privacy-state">Todavía no aceptaste el consentimiento.</p><label class="consent"><input type="checkbox" name="truthful" required><span>Declaro que la información que proporcioné es completa, correcta y actualizada.</span></label><label class="consent"><input type="checkbox" name="adult" required><span>Declaro que tengo 18 años o más. GimAPP admite por ahora solo personas adultas.</span></label>':''}<button class="button primary full" type="submit" ${disabledAttr}>${create?'Enviar solicitud de alta':'Ingresar'}</button></form><p class="form-message" aria-live="polite"></p><button class="text-link" id="mode-toggle">${create?'Ya tengo cuenta':'Crear una cuenta'} →</button>`;
  decorateHelp(host);decorateHelp(privacy);
- document.querySelector('#client-form').addEventListener('submit',e=>{e.preventDefault();const form=e.currentTarget;if(create){const birth=new Date(`${form.elements.birthDate.value}T12:00:00`),cutoff=new Date();cutoff.setFullYear(cutoff.getFullYear()-18);if(!form.elements.birthDate.value||birth>cutoff){host.querySelector('.form-message').textContent='Solo pueden registrarse personas de 18 años o más.';return;}const selectedSchedules=[...form.querySelectorAll('input[name="schedule"]:checked')].map(input=>publicTurns().find(t=>t.id===input.value)).filter(Boolean);if(!selectedSchedules.length){host.querySelector('.form-message').textContent='Elegí al menos un día y horario publicado.';return;}if(!privacyAccepted){host.querySelector('.form-message').textContent='Antes de enviar, leé y aceptá la información de privacidad.';return;}}form.reset();host.querySelector('.form-message').textContent=create?'Demostración: la solicitud no se envió. Falta configurar Firebase, el backend y completar los datos legales pendientes.':'Demostración: el acceso no se verificó. Falta configurar autenticación segura.';host.querySelector('#demo-portal-link').innerHTML=previewButton();const portalButton=document.querySelector('#open-demo-portal');if(portalButton)portalButton.onclick=()=>showPortal();});
- document.querySelector('#mode-toggle').onclick=()=>show(create?'login':'create');
- if(create)document.querySelector('#open-privacy').onclick=()=>{privacy.querySelector('#privacy-accept').checked=false;privacy.querySelector('#privacy-confirm').disabled=true;privacy.showModal();};
- host.querySelector('[data-password-toggle]').addEventListener('click',e=>{const input=host.querySelector('input[name="password"]'),visible=input.type==='password';input.type=visible?'text':'password';e.currentTarget.textContent=visible?'Ocultar':'Mostrar';e.currentTarget.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');});
+ const form=host.querySelector('#client-form');
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!form.reportValidity())return;
+  const submit=form.querySelector('[type="submit"]'),message=host.querySelector('.form-message');
+  if(create&&registrationDisabled){message.textContent='El registro todavía no está habilitado.';return;}
+  submit.disabled=true;message.textContent=create?'Enviando solicitud…':'Verificando acceso…';
+  try{
+   if(create){
+    if(!publicCatalog?.gymId)throw new Error('No se pudo identificar el gimnasio de este catálogo.');
+    const turnIds=[...form.querySelectorAll('input[name="schedule"]:checked')].map(input=>input.value);
+    const result=await registerClientWithPassword({
+     gymId:publicCatalog.gymId,
+     firstName:form.elements.first.value,
+     lastName:form.elements.last.value,
+     phone:form.elements.phone.value,
+     birthDate:form.elements.birthDate.value,
+     turnIds,
+     email:form.elements.email.value,
+     password:form.elements.password.value,
+     consented:privacyAccepted
+    });
+    const portalData=await loadClientPortalData({gymId:result.gymId,user:result.user});
+    clientSession={user:result.user,...portalData};
+    showPortal();return;
+   }
+   const credential=await signInClientWithPassword({email:form.elements.identity.value,password:form.elements.password.value});
+   let portalData;
+   try{portalData=await loadClientPortalData({gymId:publicCatalog?.gymId,user:credential.user});}
+   catch(error){await signOutClient().catch(()=>undefined);throw error;}
+   clientSession={user:credential.user,...portalData};
+   showPortal();
+  }catch(error){message.textContent=authErrorMessage(error);}
+  finally{if(submit.isConnected)submit.disabled=create&&registrationDisabled;}
+ });
+ host.querySelector('#mode-toggle').onclick=()=>show(create?'login':'create');
+ if(create)host.querySelector('#open-privacy').onclick=()=>{
+  privacy.querySelector('#privacy-accept').checked=false;
+  privacy.querySelector('#privacy-confirm').disabled=true;
+  privacy.showModal();
+ };
+ host.querySelector('[data-password-toggle]').addEventListener('click',event=>{
+  const input=host.querySelector('input[name="password"]'),visible=input.type==='password';
+  input.type=visible?'text':'password';
+  event.currentTarget.textContent=visible?'Ocultar':'Mostrar';
+  event.currentTarget.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');
+ });
 }
 function portalContent(){
  const turns=publicTurns();
