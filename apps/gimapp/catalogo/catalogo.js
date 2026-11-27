@@ -119,7 +119,8 @@ function showPortal(){
 }
 function paintPortal(){
  const email=clientSession?.user?.email||'Cuenta de cliente';
- host.innerHTML=`<div class="portal-head"><div><span class="status pending">${escapeHtml(clientStatus())}</span><h2>${escapeHtml(publicCatalog?.gymName||'Portal del cliente')}</h2><p class="muted">${escapeHtml(email)}</p></div><button class="text-link" data-portal="exit">Cerrar sesión</button></div><nav class="portal-nav">${[['turnos','Horarios'],['solicitudes','Mi solicitud']].map(([id,label])=>`<button class="button small ${portalTab===id?'primary':''}" data-tab="${id}">${label}</button>`).join('')}</nav><div class="portal-content">${portalContent()}</div>`;
+ const verificationNotice=clientSession?.user?.email&&!clientSession.user.emailVerified?'<p class="notice">Te enviamos un correo para verificar tu dirección. Revisá también la carpeta de correo no deseado.</p>':'';
+ host.innerHTML=`${verificationNotice}<div class="portal-head"><div><span class="status pending">${escapeHtml(clientStatus())}</span><h2>${escapeHtml(publicCatalog?.gymName||'Portal del cliente')}</h2><p class="muted">${escapeHtml(email)}</p></div><button class="text-link" data-portal="exit">Cerrar sesión</button></div><nav class="portal-nav">${[['turnos','Horarios'],['solicitudes','Mi solicitud']].map(([id,label])=>`<button class="button small ${portalTab===id?'primary':''}" data-tab="${id}">${label}</button>`).join('')}</nav><div class="portal-content">${portalContent()}</div>`;
  decorateHelp(host);
 }
 host.addEventListener('click',async event=>{
