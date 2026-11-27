@@ -86,6 +86,7 @@ export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gym
   await setDoc(doc(db, 'publicCatalog', gymId), {
     gymName: cleanText(gymName),
     turns: scheduleTurns,
+    turnIds: scheduleTurns.map(turn => turn.id),
     published: Boolean(published),
     updatedAt: serverTimestamp(),
   }, { merge: true });
@@ -153,5 +154,5 @@ export async function savePublicCatalog({ gymId, gymName, turns, published }) {
     discipline: cleanText(turn.discipline), capacity: Number(turn.capacity) || 0, enrolled: Number(turn.enrolled) || 0,
     waitlist: Boolean(turn.waitlist),
   }));
-  await setDoc(doc(db, 'publicCatalog', gymId), { gymName: cleanText(gymName), turns: publicTurns, published: Boolean(published), updatedAt: serverTimestamp() }, { merge: true });
+  await setDoc(doc(db, 'publicCatalog', gymId), { gymName: cleanText(gymName), turns: publicTurns, turnIds: publicTurns.map(turn => turn.id), published: Boolean(published), updatedAt: serverTimestamp() }, { merge: true });
 }
