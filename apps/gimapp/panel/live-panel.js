@@ -129,6 +129,7 @@ function settingsPage() {
       <div class="section-label">Publicación del catálogo</div>
       <label class="field">Nombre público<input id="catalog-name" value="${esc(state.catalog.gymName || state.gym.name)}"></label>
       <label class="consent"><input id="catalog-published" type="checkbox" ${state.catalog.published ? 'checked' : ''}><span>Publicar estos horarios para clientes.</span></label>
+      <label class="consent"><input id="catalog-test-registration" type="checkbox" ${state.catalog.clientRegistrationEnabled === true && state.catalog.clientRegistrationMode === 'test' ? 'checked' : ''}><span><b>Habilitar altas de clientes para prueba</b><small>Solo para este gimnasio. Usá datos ficticios; no ingreses datos personales reales.</small></span></label>
       <button class="button primary" data-action="save-schedule">Guardar horarios y publicar configuración</button>
       <p class="small muted">Compartí el catálogo público exclusivo de este gimnasio.</p>
       <button class="button soft" type="button" data-action="copy-catalog-link">Copiar enlace del catálogo</button>
@@ -161,8 +162,20 @@ document.addEventListener('click', async event => {
   if (action === 'today') { month = new Date(); render(); }
   if (action === 'prev-month') { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); }
   if (action === 'next-month') { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); render(); }
-  if (action === 'approve-request') { await approveRequest({ gymId: membership.gymId, requestId: button.dataset.id, actorUid: user.uid }); toast('Solicitud aprobada.'); render(); }
-  if (action === 'reject-request') { await rejectRequest({ gymId: membership.gymId, requestId: button.dataset.id, actorUid: user.uid }); toast('Solicitud rechazada.'); render(); }
+  if (action === 'approve-request') {
+    button.disabled = true;
+    try { await approveRequest({ gymId: membership.gymId, requestId: button.dataset.id, actorUid: user.uid }); toast('Solicitud aprobada y cupos actualizados.'); await render(); }
+    catch (error) { toast(error?.message || 'No se pudo aprobar la solicitud.'); }
+    finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
+  if (action === 'reject-request') {
+    button.disabled = true;
+    try { await rejectRequest({ gymId: membership.gymId, requestId: button.dataset.id, actorUid: user.uid }); toast('Solicitud rechazada.'); await render(); }
+    catch (error) { toast(error?.message || 'No se pudo rechazar la solicitud.'); }
+    finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
   if (action === 'attendance') { await saveAttendance({ gymId: membership.gymId, trainerUid: user.uid, clientUid: button.dataset.client, turnId: button.dataset.turn, date: dateKey(selectedDate), status: button.dataset.status }); toast('Asistencia guardada.'); }
   if (action === 'new-cash') openModal('Registrar movimiento', '<label class="field">Tipo<select id="cash-type" class="select"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></label><label class="field">Importe<input id="cash-amount" type="number" min="1"></label><label class="field">Categoría<input id="cash-category"></label><label class="field">Detalle<input id="cash-note"></label><label class="field">Fecha<input id="cash-date" type="date" value="' + dateKey(new Date()) + '"></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="save-cash">Guardar</button>');
   if (action === 'save-cash') { await addCashEntry({ gymId: membership.gymId, type: document.querySelector('#cash-type').value, amount: document.querySelector('#cash-amount').value, category: document.querySelector('#cash-category').value, note: document.querySelector('#cash-note').value, date: document.querySelector('#cash-date').value, actorUid: user.uid }); modal.close(); toast('Movimiento guardado.'); render(); }
@@ -191,12 +204,43 @@ document.addEventListener('click', async event => {
       discipline: row.querySelector('.schedule-discipline').value.trim(),
       instructor: row.querySelector('.schedule-instructor').value.trim(),
       capacity: Number(row.querySelector('.schedule-capacity').value) || 10,
-      enrolled: Number(row.dataset.enrolled) || 0,
+      enrolled: row.dataset.turnId ? state.clients.filter(client => client.status === 'active' && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(row.dataset.turnId)).length : 0,
       waitlist: row.dataset.waitlist !== 'false',
     }));
     const allowOverlaps = document.querySelector('#allow-overlaps').checked;
-    for (const turn of turns) if (!turn.start || !turn.end || turn.start >= turn.end || !turn.discipline) {
-      toast('Completá un horario válido y la disciplina de cada turno.');
+    const seenIds = new Set();
+    const seenExactTurns = new Set();
+    for (const turn of turns) {
+      if (!turn.id || seenIds.has(turn.id)) {
+        toast('Hay identificadores de turno repetidos. Revisá la configuración antes de publicar.');
+        return;
+      }
+      seenIds.add(turn.id);
+      if (!turn.start || !turn.end || turn.start >= turn.end || !turn.discipline) {
+        toast('Completá un horario válido y la disciplina de cada turno.');
+        return;
+      }
+      const exactKey = [turn.day, turn.start, turn.end, turn.discipline.toLocaleLowerCase('es-AR'), turn.instructor.toLocaleLowerCase('es-AR')].join('|');
+      if (seenExactTurns.has(exactKey)) {
+        toast(`El turno ${turn.day} ${turn.start}–${turn.end} · ${turn.discipline} está duplicado. Quitá el duplicado antes de publicar.`);
+        return;
+      }
+      seenExactTurns.add(exactKey);
+      if (turn.capacity < turn.enrolled) {
+        toast(`El cupo de ${turn.day} ${turn.start}–${turn.end} no puede ser menor que los clientes asignados (${turn.enrolled}).`);
+        return;
+      }
+      const existing = state.catalog.turns.find(item => item.id === turn.id);
+      if (turn.enrolled > 0 && existing && (existing.day !== turn.day || existing.start !== turn.start || existing.end !== turn.end || existing.discipline !== turn.discipline)) {
+        toast(`El turno ${turn.day} ${turn.start}–${turn.end} tiene clientes asignados. No cambies día, hora o disciplina hasta reasignarlos.`);
+        return;
+      }
+    }
+    const nextTurnIds = new Set(turns.map(turn => turn.id));
+    const assignedTurnIds = new Set(state.clients.filter(client => client.status === 'active' && Array.isArray(client.assignedTurnIds)).flatMap(client => client.assignedTurnIds));
+    const removedAssignedTurn = state.catalog.turns.find(turn => assignedTurnIds.has(turn.id) && !nextTurnIds.has(turn.id));
+    if (removedAssignedTurn) {
+      toast(`No podés quitar ${removedAssignedTurn.day} ${removedAssignedTurn.start}–${removedAssignedTurn.end}: tiene clientes asignados.`);
       return;
     }
     if (!allowOverlaps) {
@@ -208,7 +252,7 @@ document.addEventListener('click', async event => {
         }
       }
     }
-    await saveGymSchedule({ gymId: membership.gymId, turns, allowScheduleOverlaps: allowOverlaps, gymName: document.querySelector('#catalog-name').value, published: document.querySelector('#catalog-published').checked });
+    await saveGymSchedule({ gymId: membership.gymId, turns, allowScheduleOverlaps: allowOverlaps, gymName: document.querySelector('#catalog-name').value, published: document.querySelector('#catalog-published').checked, clientRegistrationEnabled: document.querySelector('#catalog-test-registration').checked });
     toast('Horarios guardados.');
     render();
   }
