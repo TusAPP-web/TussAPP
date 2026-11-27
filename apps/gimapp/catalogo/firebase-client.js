@@ -14,7 +14,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
-import { doc, getDoc, getFirestore, serverTimestamp, setDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import { doc, getDoc, getFirestore, serverTimestamp, setDoc, updateDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { APP_CONFIG } from '../config.js';
 import { getFirebaseServices } from '../firebase.js';
 
@@ -145,6 +145,37 @@ export async function loadClientPortalData({ gymId = catalogGymId(), user }) {
   ]);
   if (!request && !client) throw new Error('Esta cuenta no tiene una solicitud ni un alta vinculada a este gimnasio. Usá el enlace del catálogo donde te registraste.');
   return { request, client };
+}
+
+export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds }) {
+  if (!gymId || !user?.uid) throw new Error('No se pudo identificar la cuenta o el gimnasio.');
+  if (!Array.isArray(turnIds) || turnIds.length === 0) throw new Error('Seleccioná al menos un horario nuevo.');
+  const { db } = await getClientServices();
+  const requestRef = doc(db, 'gyms', gymId, 'requests', user.uid);
+  const clientRef = doc(db, 'gyms', gymId, 'clients', user.uid);
+  const [requestSnapshot, clientSnapshot, catalog] = await Promise.all([
+    getDoc(requestRef), getDoc(clientRef), loadPublicCatalog(gymId),
+  ]);
+  if (!requestSnapshot.exists() || requestSnapshot.data().status !== 'approved') throw new Error('Tu solicitud anterior todavía está pendiente de revisión.');
+  if (!clientSnapshot.exists() || clientSnapshot.data().status !== 'active') throw new Error('Tu inscripción no está activa en este gimnasio.');
+  const client = clientSnapshot.data();
+  const validIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
+  const selectedIds = [...new Set(turnIds)];
+  if (selectedIds.some(id => !validIds.has(id))) throw new Error('Algún horario ya no está publicado. Actualizá la página y volvé a elegir.');
+  const turnsById = new Map((catalog.turns || []).map(turn => [turn.id, turn]));
+  if (selectedIds.some(id => {
+    const turn = turnsById.get(id);
+    return !turn || Number(turn.capacity) <= Number(turn.enrolled);
+  })) throw new Error('Algún horario ya no tiene vacantes. Actualizá el catálogo.');
+  const assignedIds = Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [];
+  const combinedIds = [...new Set([...assignedIds, ...selectedIds])];
+  if (combinedIds.length > 8) throw new Error('La solicitud no puede superar 8 horarios.');
+  await updateDoc(requestRef, {
+    requestedTurnIds: combinedIds,
+    status: 'pending',
+    updatedAt: serverTimestamp(),
+  });
+  return { requestId: user.uid };
 }
 
 export async function signOutClient() {
