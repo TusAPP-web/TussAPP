@@ -1,4 +1,4 @@
-import {loadPublicCatalog, registerClientWithPassword, signInClientWithPassword, loadClientPortalData, signOutClient, getCurrentClientUser} from './firebase-client.js';
+import {loadPublicCatalog, registerClientWithPassword, signInClientWithPassword, loadClientPortalData, requestClientTurns, signOutClient, getCurrentClientUser} from './firebase-client.js';
 import {APP_CONFIG} from '../config.js';
 import {decorateHelp,showHelp} from '../panel/modulos/ayuda.js';
 
@@ -86,21 +86,26 @@ function show(mode='login'){
 }
 function clientStatus(){
  const request=clientSession?.request,client=clientSession?.client;
- if(client?.status==='active')return 'Alta aprobada';
- if(request?.status==='pending')return 'Solicitud pendiente de revisión';
+ if(request?.status==='pending')return client?.status==='active'?'Solicitud de turnos pendiente':'Solicitud de alta pendiente';
  if(request?.status==='rejected')return 'Solicitud rechazada';
+ if(client?.status==='active')return 'Alta aprobada';
  return 'Cuenta vinculada';
 }
 function clientTurnNames(){
- const ids=clientSession?.client?.assignedTurnIds||clientSession?.request?.requestedTurnIds||[];
- return publicTurns().filter(turn=>ids.includes(turn.id)).map(turn=>`${turn.day} ${turn.start} · ${turn.discipline}`);
+ const request=clientSession?.request,client=clientSession?.client;
+ const ids=request?.status==='pending'?request.requestedTurnIds:(client?.assignedTurnIds||request?.requestedTurnIds||[]);
+ return publicTurns().filter(turn=>ids.includes(turn.id)).map(turn=>\`${turn.day} ${turn.start} · ${turn.discipline}\`);
 }
 function portalContent(){
  const turns=publicTurns(),request=clientSession?.request,client=clientSession?.client;
- if(portalTab==='turnos')return `<h3>Horarios publicados</h3><p>Estos horarios pertenecen a <b>${escapeHtml(publicCatalog?.gymName||'este gimnasio')}</b>. La información se actualiza desde el catálogo publicado.</p>${weekdays.map(day=>{const dayTurns=turns.filter(turn=>turn.day===day);return dayTurns.length?`<section class="portal-day"><h4>${day}</h4>${dayTurns.map(turn=>{const vacant=Math.max(0,turn.capacity-turn.enrolled);return `<article class="portal-item"><div><b>${escapeHtml(turn.start)}–${escapeHtml(turn.end)} · ${escapeHtml(turn.discipline)}${turn.instructor?` · ${escapeHtml(turn.instructor)}`:''}</b><small>${vacant>0?`Hay ${vacant} vacante${vacant===1?'':'s'}`:'Sin vacantes publicadas'}</small></div></article>`}).join('')}</section>`:''}).join('')||'<div class="empty">El gimnasio todavía no publicó horarios.</div>'}`;
+ if(portalTab==='turnos'){
+  const active=client?.status==='active'&&request?.status==='approved';
+  const assigned=new Set(client?.assignedTurnIds||[]);
+  return \`<h3>Horarios publicados</h3><p>Estos horarios pertenecen a <b>${escapeHtml(publicCatalog?.gymName||'este gimnasio')}</b>. La información se actualiza desde el catálogo publicado.</p>${weekdays.map(day=>{const dayTurns=turns.filter(turn=>turn.day===day);return dayTurns.length?\`<section class="portal-day"><h4>${day}</h4>${dayTurns.map(turn=>{const vacant=Math.max(0,turn.capacity-turn.enrolled),isAssigned=assigned.has(turn.id),canRequest=active&&!isAssigned&&vacant>0;return \`<article class="portal-item"><div><b>${escapeHtml(turn.start)}–${escapeHtml(turn.end)} · ${escapeHtml(turn.discipline)}${turn.instructor?\` · ${escapeHtml(turn.instructor)}\`:''}</b><small>${isAssigned?'Turno asignado':vacant>0?\`Hay ${vacant} vacante${vacant===1?'':'s'}\`:'Sin vacantes publicadas'}</small></div>${canRequest?\`<label class="portal-select"><input type="checkbox" data-request-turn value="${escapeHtml(turn.id)}" ${(clientSession.selectedTurnIds||[]).includes(turn.id)?'checked':''}> Solicitar</label>\`:''}</article>\`}).join('')}</section>\`:''}).join('')||'<div class="empty">El gimnasio todavía no publicó horarios.</div>'}${active?'<button class="button primary" data-portal="submit-turn-request">Solicitar horarios seleccionados</button><p class="muted">La solicitud queda pendiente de aprobación del gimnasio.</p>':request?.status==='pending'?'<p class="notice">Tu solicitud está pendiente de revisión. Podrás solicitar otros horarios cuando el gimnasio la apruebe.</p>':''}\`;
+ }
  if(portalTab==='solicitudes'){
-  if(request)return `<h3>Mi solicitud de alta</h3><p class="status ${request.status==='approved'?'':'pending'}">${escapeHtml(clientStatus())}</p><p>Enviada: ${request.createdAt?.toDate?request.createdAt.toDate().toLocaleDateString('es-AR'):'Fecha no disponible'}</p><h4>Horarios solicitados</h4>${clientTurnNames().length?clientTurnNames().map(name=>`<p class="portal-item">${escapeHtml(name)}</p>`).join(''):'<p class="muted">No se encontraron los horarios seleccionados en la publicación actual.</p>'}${request.rejectionMessage?`<p class="notice">${escapeHtml(request.rejectionMessage)}</p>`:''}<p class="muted">El gimnasio revisa la solicitud y confirma el alta.</p>`;
-  if(client)return `<h3>Mi inscripción</h3><p class="status">${escapeHtml(clientStatus())}</p><p>Tu cuenta está vinculada a este gimnasio.</p><h4>Turnos asignados</h4>${clientTurnNames().map(name=>`<p class="portal-item">${escapeHtml(name)}</p>`).join('')||'<p class="muted">Todavía no hay turnos asignados.</p>'}`;
+  if(request)return \`<h3>${client?.status==='active'?'Mi solicitud de turnos':'Mi solicitud de alta'}</h3><p class="status ${request.status==='approved'?'':'pending'}">${escapeHtml(clientStatus())}</p><p>Enviada: ${request.createdAt?.toDate?request.createdAt.toDate().toLocaleDateString('es-AR'):'Fecha no disponible'}</p><h4>Horarios ${request.status==='pending'?'solicitados':'asignados'}</h4>${clientTurnNames().length?clientTurnNames().map(name=>\`<p class="portal-item">${escapeHtml(name)}</p>\`).join(''):'<p class="muted">No se encontraron los horarios seleccionados en la publicación actual.</p>'}${request.rejectionMessage?\`<p class="notice">${escapeHtml(request.rejectionMessage)}</p>\`:''}<p class="muted">El gimnasio revisa la solicitud y confirma los cambios.</p>\`;
+  if(client)return \`<h3>Mi inscripción</h3><p class="status">${escapeHtml(clientStatus())}</p><p>Tu cuenta está vinculada a este gimnasio.</p><h4>Turnos asignados</h4>${clientTurnNames().map(name=>\`<p class="portal-item">${escapeHtml(name)}</p>\`).join('')||'<p class="muted">Todavía no hay turnos asignados.</p>'}\`;
   return '<div class="empty">No hay solicitudes asociadas a esta cuenta.</div>';
  }
  return '<div class="empty">Esta sección no está habilitada todavía.</div>';
