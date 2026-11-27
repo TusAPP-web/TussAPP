@@ -96,13 +96,13 @@ function clientStatus(){
 }
 function clientTurnNames(){
  const request=clientSession?.request,client=clientSession?.client;
- const ids=request?.status==='pending'?request.requestedTurnIds:(client?.assignedTurnIds||request?.requestedTurnIds||[]);
+ const ids=request?.status!=='approved'?request?.requestedTurnIds:(client?.assignedTurnIds||request?.requestedTurnIds||[]);
  return publicTurns().filter(turn=>ids.includes(turn.id)).map(turn=>`${turn.day} ${turn.start} · ${turn.discipline}`);
 }
 function portalContent(){
  const turns=publicTurns(),request=clientSession?.request,client=clientSession?.client;
  if(portalTab==='turnos'){
-  const active=client?.status==='active'&&request?.status==='approved';
+  const active=(client?.status==='active'&&request?.status==='approved')||request?.status==='rejected';
   const assigned=new Set(client?.assignedTurnIds||[]);
   return `<h3>Horarios publicados</h3><p>Estos horarios pertenecen a <b>${escapeHtml(publicCatalog?.gymName||'este gimnasio')}</b>. La información se actualiza desde el catálogo publicado.</p>${weekdays.map(day=>{const dayTurns=turns.filter(turn=>turn.day===day);return dayTurns.length?`<section class="portal-day"><h4>${day}</h4>${dayTurns.map(turn=>{const vacant=Math.max(0,turn.capacity-turn.enrolled),isAssigned=assigned.has(turn.id),canRequest=active&&!isAssigned&&vacant>0;return `<article class="portal-item"><div><b>${escapeHtml(turn.start)}–${escapeHtml(turn.end)} · ${escapeHtml(turn.discipline)}${turn.instructor?` · ${escapeHtml(turn.instructor)}`:''}</b><small>${isAssigned?'Turno asignado':vacant>0?`Hay ${vacant} vacante${vacant===1?'':'s'}`:'Sin vacantes publicadas'}</small></div>${canRequest?`<label class="portal-select"><input type="checkbox" data-request-turn value="${escapeHtml(turn.id)}" ${(clientSession.selectedTurnIds||[]).includes(turn.id)?'checked':''}> Solicitar</label>`:''}</article>`}).join('')}</section>`:''}).join('')||'<div class="empty">El gimnasio todavía no publicó horarios.</div>'}${active?'<button class="button primary" data-portal="submit-turn-request">Solicitar horarios seleccionados</button><p class="muted">La solicitud queda pendiente de aprobación del gimnasio.</p>':request?.status==='pending'?'<p class="notice">Tu solicitud está pendiente de revisión. Podrás solicitar otros horarios cuando el gimnasio la apruebe.</p>':''}`;
  }
