@@ -127,3 +127,43 @@
   .calendar-cell .turn-chip{font-size:8px;padding:3px 2px}
   .calendar-more-turns{font-size:7px}
 }
+
+
+/* Ajustes solicitados: Inicio compacto, horarios plegables y preferencia de días de atención. */
+.page-content.home-page-content{padding-top:7px!important}
+.home-page-heading{margin:0 0 8px!important;min-height:0;align-items:center}
+.home-page-heading h1{font-size:23px!important;margin:0!important;line-height:1.15}
+.calendar-home-preference{margin-top:12px}
+.calendar-attendance-toggle{align-items:flex-start;gap:10px}
+.calendar-attendance-toggle input{flex:none;margin-top:3px;accent-color:var(--green)}
+.calendar-attendance-toggle span{display:grid;gap:4px;line-height:1.4}
+.calendar-attendance-toggle b{font-size:12px;color:var(--ink)}
+.calendar-attendance-toggle small{font-size:11px;color:var(--muted)}
+.schedule-settings-card{margin-top:16px}
+.schedule-day-groups{display:grid;gap:8px;margin:12px 0 18px}
+.schedule-day-group{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#fff}
+.schedule-day-group>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;list-style:none;background:#f8faf8;font-size:12px;font-weight:700}
+.schedule-day-group>summary::-webkit-details-marker{display:none}
+.schedule-day-group>summary::after{content:"＋";font-size:16px;color:var(--green);font-weight:500}
+.schedule-day-group[open]>summary::after{content:"−"}
+.schedule-day-count{margin-left:auto;color:var(--muted);font-size:10px;font-weight:500}
+.schedule-day-content{padding:10px 12px 12px;border-top:1px solid var(--line)}
+.schedule-day-rows{min-width:0}
+.schedule-day-rows .schedule-editor-row{margin:0;padding:12px 0}
+.schedule-day-rows .schedule-editor-row:first-child{padding-top:2px}
+.schedule-day-rows .schedule-editor-row:last-child{border-bottom:0}
+.schedule-empty-day{margin:4px 0 10px}
+.schedule-add-day{margin-top:8px;color:var(--green-dark);background:var(--mint);border-color:transparent}
+@media(max-width:650px){
+  .page-content.home-page-content{padding-top:5px!important}
+  .home-page-heading{margin-bottom:7px!important}
+  .home-page-heading h1{font-size:22px!important}
+  .calendar-home-preference{padding:14px}
+  .schedule-settings-card{padding:14px 10px}
+  .schedule-day-group>summary{padding:11px 12px}
+  .schedule-day-content{padding:9px}
+  .schedule-day-rows .schedule-editor-row{padding:10px 0}
+  .schedule-day-rows .schedule-editor-row .field{min-width:0}
+  .schedule-day-rows .schedule-editor-row .field input,
+  .schedule-day-rows .schedule-editor-row .field select{min-width:0;padding:10px 8px;font-size:12px}
+}
