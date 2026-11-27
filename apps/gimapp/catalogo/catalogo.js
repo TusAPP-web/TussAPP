@@ -84,27 +84,45 @@ function show(mode='login'){
   event.currentTarget.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');
  });
 }
-function portalContent(){
- const turns=publicTurns();
- if(portalTab==='turnos')return `<h3>Turnos publicados</h3><p>Estos horarios y cupos proceden del catálogo publicado por el gimnasio. Las solicitudes todavía no se envían a Firebase.</p>${weekdays.map(day=>{const dayTurns=turns.filter(t=>t.day===day);return dayTurns.length?`<section class="portal-day"><h4>${day}</h4>${dayTurns.map(t=>{const vacant=Math.max(0,Number(t.capacity)-Number(t.enrolled));const full=vacant===0;return `<article class="portal-item"><div><b>${escapeHtml(t.start)}–${escapeHtml(t.end)} · ${escapeHtml(t.discipline)}${t.instructor?` · ${escapeHtml(t.instructor)}`:''}</b><small>${full?'Esta semana no hay vacantes':`Esta semana hay ${vacant} vacante${vacant===1?'':'s'}`}</small></div>${full?(t.waitlist?`<button class="button small" data-portal="waitlist" data-id="${escapeHtml(t.id)}">Anotarme en espera</button>`:'<span class="status">Completo</span>'):`<label class="portal-select"><input type="checkbox" data-select-turn="${escapeHtml(t.id)}" ${demo.selected.includes(t.id)?'checked':''}> Solicitar</label>`}</article>`;}).join('')}</section>`:'';}).join('')||'<div class="empty">El gimnasio todavía no publicó horarios.</div>'}<button class="button primary" data-portal="request">Enviar solicitud de turnos</button><p class="notice">Demostración: no se envía la solicitud. La confirmación requiere revisión del gimnasio y backend.</p>`;
- if(portalTab==='solicitudes')return `<h3>Mis solicitudes</h3>${demo.requests.length?demo.requests.map(x=>`<p class="portal-item">${escapeHtml(x.label)} <span class="status pending">Pendiente de revisión</span></p>`).join(''):'<div class="empty">No hay solicitudes en esta vista de demostración.</div>'}`;
- if(portalTab==='espera')return `<h3>Lista de espera</h3><p>Las solicitudes no vencen y quedan ordenadas por fecha de inscripción.</p>${demo.waitlist.length?[...demo.waitlist].sort((a,b)=>a.when.localeCompare(b.when)).map(x=>`<p class="portal-item">${escapeHtml(x.label)}<small>Anotación: ${new Date(x.when).toLocaleString('es-AR')}</small></p>`).join(''):'<div class="empty">Todavía no te anotaste en una lista de espera.</div>'}`;
- if(portalTab==='ausencias')return `<h3>Ausencias y recuperaciones</h3><div class="notice">Avisá con al menos ${getAbsenceNoticeHours()} horas de anticipación para conservar el derecho a solicitar recuperación. El aviso siempre libera el lugar. Si el plazo se venció, no corresponde recuperación.</div><label class="field">Turno asignado<select class="select" id="absence-turn">${turns.map(t=>`<option value="${escapeHtml(t.id)}">${escapeHtml(t.day)} ${escapeHtml(t.start)} · ${escapeHtml(t.discipline)}</option>`).join('')}</select></label><label class="field">Fecha del turno<input id="absence-date" type="date" value="${todayLocal()}"></label><label class="field">Avisar ausencia y solicitar recuperación<select class="select" id="absence-recovery"><option value="no">Solo avisar ausencia</option><option value="si">Avisar y solicitar recuperación</option></select></label><button class="button primary" data-portal="absence">Enviar aviso</button>${demo.absences.map(x=>`<p class="portal-item">Ausencia: ${escapeHtml(x.label)} · ${x.recovery?'recuperación solicitada':'sin recuperación'}<small>${x.status}</small></p>`).join('')}${demo.recoveries.map(x=>`<div class="portal-item"><div><b>Recuperación pendiente</b><small>${escapeHtml(x.label)} · disponible hasta ${escapeHtml(x.deadline)}</small></div>${x.selected?'Turno propuesto: '+escapeHtml(x.selected):`<select class="select" data-recovery-choice="${x.id}"><option value="">Elegir turno con vacante</option>${turns.filter(t=>t.capacity>t.enrolled).map(t=>`<option>${escapeHtml(t.day)} ${escapeHtml(t.start)} · ${escapeHtml(t.discipline)} (${t.capacity-t.enrolled} vacantes)</option>`).join('')}</select><button class="button small" data-portal="choose-recovery" data-id="${x.id}">Solicitar este turno</button>`}</div>`).join('')}<p class="notice">WhatsApp no está conectado y esta vista no envía avisos reales.</p>`;
- return `<h3>Pagos</h3><p>Estado de cuota: sin verificar en esta demostración.</p><div class="portal-item"><b>Mercado Pago</b><button class="button" disabled>Próximamente</button></div><p class="notice">No hay cobros conectados. Los pagos y medios electrónicos no se procesan desde esta pantalla.</p>`;
+function clientStatus(){
+ const request=clientSession?.request,client=clientSession?.client;
+ if(client?.status==='active')return 'Alta aprobada';
+ if(request?.status==='pending')return 'Solicitud pendiente de revisión';
+ if(request?.status==='rejected')return 'Solicitud rechazada';
+ return 'Cuenta vinculada';
 }
-function showPortal(){if(!publicCatalog){alert(catalogLoadError||'No se pudo cargar el catálogo publicado.');return;}panel.classList.add('portal-mode');portalTab='turnos';paintPortal();}
-function paintPortal(){host.innerHTML=`<div class="portal-head"><div><span class="status pending">HORARIOS PUBLICADOS · ACCIONES DEMO</span><h2>${escapeHtml(publicCatalog?.gymName||'Portal del cliente')}</h2></div><button class="text-link" data-portal="exit">Salir de la vista</button></div><p class="notice">Los horarios se leen de Firebase. No se inició sesión y las solicitudes, lista de espera, ausencias y recuperaciones siguen siendo una demostración temporal.</p><nav class="portal-nav">${[['turnos','Turnos'],['solicitudes','Solicitudes'],['espera','Lista de espera'],['ausencias','Ausencias / recuperación'],['pagos','Pagos']].map(([id,label])=>`<button class="button small ${portalTab===id?'primary':''}" data-tab="${id}">${label}</button>`).join('')}</nav><div class="portal-content">${portalContent()}</div>`;decorateHelp(host);}
-host.addEventListener('click',e=>{
- const help=e.target.closest('[data-help]');if(help){e.preventDefault();e.stopPropagation();showHelp(help.dataset.help);return;}
- const tab=e.target.closest('[data-tab]');if(tab){portalTab=tab.dataset.tab;paintPortal();return;}
- const button=e.target.closest('[data-portal]');if(!button)return;const action=button.dataset.portal;
- if(action==='exit'){panel.classList.remove('portal-mode');show();return;}
- if(action==='waitlist'){const t=publicTurns().find(x=>x.id===button.dataset.id);if(t&&!demo.waitlist.some(x=>x.id===t.id))demo.waitlist.push({id:t.id,label:`${t.day} ${t.start} · ${t.discipline}`,when:new Date().toISOString()});portalTab='espera';paintPortal();return;}
- if(action==='request'){const selected=demo.selected.map(id=>publicTurns().find(t=>t.id===id)).filter(t=>t&&t.enrolled<t.capacity);if(selected.length)demo.requests.push({label:selected.map(t=>`${t.day} ${t.start}`).join(', ')});demo.selected=[];portalTab='solicitudes';paintPortal();return;}
- if(action==='choose-recovery'){const recovery=demo.recoveries.find(x=>x.id===button.dataset.id),choice=document.querySelector(`[data-recovery-choice="${button.dataset.id}"]`)?.value;if(!recovery||!choice){alert('Elegí una vacante para solicitar la recuperación.');return;}recovery.selected=choice;paintPortal();return;}
- if(action==='absence'){const id=document.querySelector('#absence-turn')?.value,t=publicTurns().find(x=>x.id===id),date=document.querySelector('#absence-date')?.value,wants=document.querySelector('#absence-recovery')?.value==='si';if(!t||!date){alert('Seleccioná el turno y la fecha.');return;}const start=new Date(`${date}T${t.start}:00`),hours=(start-Date.now())/3600000,eligible=hours>=getAbsenceNoticeHours(),label=`${t.day} ${t.start} · ${date}`;/* Las vacantes publicadas son de solo lectura en esta vista; el aviso no modifica Firebase. */demo.absences.push({label,recovery:wants&&eligible,status:wants&&!eligible?'Fuera del plazo; sin recuperación':'Aviso registrado en demo'});if(wants&&eligible){const end=new Date(`${date.slice(0,7)}-01T12:00:00`);end.setMonth(end.getMonth()+1);end.setDate(0);demo.recoveries.push({id:`recovery-${Date.now()}`,label,deadline:end.toLocaleDateString('es-AR')});}paintPortal();}
+function clientTurnNames(){
+ const ids=clientSession?.client?.assignedTurnIds||clientSession?.request?.requestedTurnIds||[];
+ return publicTurns().filter(turn=>ids.includes(turn.id)).map(turn=>\`${turn.day} ${turn.start} · ${turn.discipline}\`);
+}
+function portalContent(){
+ const turns=publicTurns(),request=clientSession?.request,client=clientSession?.client;
+ if(portalTab==='turnos')return \`<h3>Horarios publicados</h3><p>Estos horarios pertenecen a <b>${escapeHtml(publicCatalog?.gymName||'este gimnasio')}</b>. La información se actualiza desde el catálogo publicado.</p>${weekdays.map(day=>{const dayTurns=turns.filter(turn=>turn.day===day);return dayTurns.length?\`<section class="portal-day"><h4>${day}</h4>${dayTurns.map(turn=>{const vacant=Math.max(0,turn.capacity-turn.enrolled);return \`<article class="portal-item"><div><b>${escapeHtml(turn.start)}–${escapeHtml(turn.end)} · ${escapeHtml(turn.discipline)}${turn.instructor?\` · ${escapeHtml(turn.instructor)}\`:''}</b><small>${vacant>0?\`Hay ${vacant} vacante${vacant===1?'':'s'}\`:'Sin vacantes publicadas'}</small></div></article>\`}).join('')}</section>\`:''}).join('')||'<div class="empty">El gimnasio todavía no publicó horarios.</div>'}\`;
+ if(portalTab==='solicitudes'){
+  if(request)return \`<h3>Mi solicitud de alta</h3><p class="status ${request.status==='approved'?'':'pending'}">${escapeHtml(clientStatus())}</p><p>Enviada: ${request.createdAt?.toDate?request.createdAt.toDate().toLocaleDateString('es-AR'):'Fecha no disponible'}</p><h4>Horarios solicitados</h4>${clientTurnNames().length?clientTurnNames().map(name=>\`<p class="portal-item">${escapeHtml(name)}</p>\`).join(''):'<p class="muted">No se encontraron los horarios seleccionados en la publicación actual.</p>'}${request.rejectionMessage?\`<p class="notice">${escapeHtml(request.rejectionMessage)}</p>\`:''}<p class="muted">El gimnasio revisa la solicitud y confirma el alta.</p>\`;
+  if(client)return \`<h3>Mi inscripción</h3><p class="status">${escapeHtml(clientStatus())}</p><p>Tu cuenta está vinculada a este gimnasio.</p><h4>Turnos asignados</h4>${clientTurnNames().map(name=>\`<p class="portal-item">${escapeHtml(name)}</p>\`).join('')||'<p class="muted">Todavía no hay turnos asignados.</p>'}\`;
+  return '<div class="empty">No hay solicitudes asociadas a esta cuenta.</div>';
+ }
+ return '<div class="empty">Esta sección no está habilitada todavía.</div>';
+}
+function showPortal(){
+ if(!publicCatalog||!clientSession){show('login');return;}
+ panel.classList.add('portal-mode');portalTab='turnos';paintPortal();
+}
+function paintPortal(){
+ const email=clientSession?.user?.email||'Cuenta de cliente';
+ host.innerHTML=\`<div class="portal-head"><div><span class="status pending">${escapeHtml(clientStatus())}</span><h2>${escapeHtml(publicCatalog?.gymName||'Portal del cliente')}</h2><p class="muted">${escapeHtml(email)}</p></div><button class="text-link" data-portal="exit">Cerrar sesión</button></div><nav class="portal-nav">${[['turnos','Horarios'],['solicitudes','Mi solicitud']].map(([id,label])=>\`<button class="button small ${portalTab===id?'primary':''}" data-tab="${id}">${label}</button>\`).join('')}</nav><div class="portal-content">${portalContent()}</div>\`;
+ decorateHelp(host);
+}
+host.addEventListener('click',async event=>{
+ const help=event.target.closest('[data-help]');if(help){event.preventDefault();event.stopPropagation();showHelp(help.dataset.help);return;}
+ const tab=event.target.closest('[data-tab]');if(tab){portalTab=tab.dataset.tab;paintPortal();return;}
+ const button=event.target.closest('[data-portal]');if(!button)return;
+ if(button.dataset.portal==='exit'){
+  await signOutClient().catch(()=>undefined);
+  clientSession=null;panel.classList.remove('portal-mode');show();return;
+ }
 });
-host.addEventListener('change',e=>{if(e.target.matches('[data-select-turn]')){const id=e.target.dataset.selectTurn;demo.selected=e.target.checked?[...new Set([...demo.selected,id])]:demo.selected.filter(x=>x!==id);}});
 privacy.querySelector('#privacy-accept').addEventListener('change',e=>privacy.querySelector('#privacy-confirm').disabled=!e.target.checked);
 privacy.querySelector('#privacy-confirm').addEventListener('click',()=>{privacyAccepted=true;privacy.close();const state=host.querySelector('#privacy-state');if(state)state.textContent='Consentimiento aceptado en esta demostración. El registro no se envía.';});
 privacy.querySelector('#privacy-cancel').addEventListener('click',()=>privacy.close());privacy.querySelector('#privacy-close').addEventListener('click',()=>privacy.close());
