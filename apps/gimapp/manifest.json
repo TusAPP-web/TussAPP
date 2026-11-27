@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "GimAPP | Gestión para gimnasios",
+  "short_name": "GimAPP",
+  "description": "Gestión de clientes y turnos para gimnasios.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f8f6",
+  "theme_color": "#197a58",
+  "icons": [
+    {
+      "src": "panel/icons/GimAPP_replica_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "panel/icons/GimAPP_replica_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
