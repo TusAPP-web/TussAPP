@@ -77,8 +77,14 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
     if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
     const { db } = await getClientServices();
     const requestRef = doc(db, 'gyms', gymId, 'requests', user.uid);
-    const existingRequest = await getDoc(requestRef);
-    if (existingRequest.exists()) throw new Error('Esta cuenta ya tiene una solicitud en este gimnasio. Iniciá sesión para consultar su estado.');
+    if (!removeNewUserOnFailure) {
+      try {
+        const existingRequest = await getDoc(requestRef);
+        if (existingRequest.exists()) throw new Error('Esta cuenta ya tiene una solicitud en este gimnasio. Iniciá sesión para consultar su estado.');
+      } catch (error) {
+        if (error?.code !== 'permission-denied' && error?.code !== 'firestore/permission-denied') throw error;
+      }
+    }
     if (!user.emailVerified && user.email) await sendEmailVerification(user);
     await setDoc(requestRef, {
       clientUid: user.uid,
