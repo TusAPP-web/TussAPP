@@ -170,11 +170,9 @@ export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds
     const turn = turnsById.get(id);
     return !turn || Number(turn.capacity) <= Number(turn.enrolled);
   })) throw new Error('Algún horario ya no tiene vacantes. Actualizá el catálogo.');
-  const assignedIds = Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [];
-  const combinedIds = [...new Set([...assignedIds, ...selectedIds])];
-  if (combinedIds.length > 8) throw new Error('La solicitud no puede superar 8 horarios.');
+  if (selectedIds.length > 8) throw new Error('La solicitud no puede superar 8 horarios.');
   await updateDoc(requestRef, {
-    requestedTurnIds: combinedIds,
+    requestedTurnIds: selectedIds,
     status: 'pending',
     updatedAt: serverTimestamp(),
   });
