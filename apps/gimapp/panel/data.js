@@ -105,6 +105,12 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
   const request = requestSnapshot.data();
   if (request.status !== 'pending') throw new Error('La solicitud ya fue atendida.');
   const clientRef = doc(db, 'gyms', gymId, 'clients', request.clientUid);
+  const existingClientSnapshot = await getDoc(clientRef);
+  const existingAssignedTurnIds = existingClientSnapshot.exists() && Array.isArray(existingClientSnapshot.data().assignedTurnIds)
+    ? existingClientSnapshot.data().assignedTurnIds : [];
+  const requestedTurnIds = Array.isArray(request.requestedTurnIds) ? request.requestedTurnIds : [];
+  const finalAssignedTurnIds = Array.isArray(assignedTurnIds) && assignedTurnIds.length
+    ? assignedTurnIds : [...new Set([...existingAssignedTurnIds, ...requestedTurnIds])];
   const displayId = `CL-${request.clientUid.slice(0, 8).toUpperCase()}`;
   const batch = writeBatch(db);
   batch.set(clientRef, {
@@ -114,7 +120,7 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
     lastName: request.lastName,
     phone: request.phone,
     email: request.email || null,
-    assignedTurnIds: Array.isArray(assignedTurnIds) && assignedTurnIds.length ? assignedTurnIds : request.requestedTurnIds,
+    assignedTurnIds: finalAssignedTurnIds,
     status: 'active',
     joinedAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
