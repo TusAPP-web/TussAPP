@@ -9,7 +9,6 @@ const passwordField=`<label class="field password-field">Contraseña<span class=
 const todayLocal=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const weekdays=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
-let demo={requests:[],waitlist:[],absences:[],recoveries:[],selected:[]};
 function catalogStatus(){return publicCatalog?`<p class="notice" id="catalog-status">Catálogo de <b>${escapeHtml(publicCatalog.gymName||'Gimnasio')}</b>. Aquí podés consultar los horarios publicados y acceder con tu cuenta de cliente.</p>`:`<p class="notice" id="catalog-status">${escapeHtml(catalogLoadError||'No se pudo cargar el catálogo publicado.')}</p>`;}
 function publicTurns(){return Array.isArray(publicCatalog?.turns)?publicCatalog.turns.map(t=>({...t,capacity:Number(t.capacity)||0,enrolled:Number(t.enrolled)||0,waitlist:Boolean(t.waitlist)})).filter(t=>t.id&&t.day&&t.start&&t.end):[];}
 function scheduleOptions(){const turns=publicTurns();if(!turns.length)return '<p class="notice">El gimnasio todavía no publicó turnos disponibles. No podés seleccionar horarios hasta que el dueño publique su configuración.</p>';return `<fieldset class="schedule-options"><legend>Días y horarios que querés solicitar</legend>${weekdays.map(day=>{const dayTurns=turns.filter(t=>t.day===day);return dayTurns.length?`<div class="schedule-day"><b>${day}</b>${dayTurns.map(t=>{const vacant=Math.max(0,t.capacity-t.enrolled),canSelect=vacant>0||t.waitlist;return `<label class="schedule-option ${canSelect?'':'unavailable'}"><input type="checkbox" name="schedule" value="${escapeHtml(t.id)}" ${canSelect?'':'disabled'}><span><strong>${escapeHtml(t.start)}–${escapeHtml(t.end)} · ${escapeHtml(t.discipline)}${t.instructor?` · ${escapeHtml(t.instructor)}`:''}</strong><small>${vacant>0?`${vacant} vacante${vacant===1?'':'s'}`:t.waitlist?'Completo · permite lista de espera':'Completo · sin vacantes'}</small></span></label>`;}).join('')}</div>`:'';}).join('')}</fieldset>`;}
@@ -125,7 +124,7 @@ host.addEventListener('click',async event=>{
  }
 });
 privacy.querySelector('#privacy-accept').addEventListener('change',e=>privacy.querySelector('#privacy-confirm').disabled=!e.target.checked);
-privacy.querySelector('#privacy-confirm').addEventListener('click',()=>{privacyAccepted=true;privacy.close();const state=host.querySelector('#privacy-state');if(state)state.textContent='Consentimiento aceptado en esta demostración. El registro no se envía.';});
+privacy.querySelector('#privacy-confirm').addEventListener('click',()=>{privacyAccepted=true;privacy.close();const state=host.querySelector('#privacy-state');if(state)state.textContent='Consentimiento aceptado para este formulario. Se adjuntará a la solicitud cuando el registro esté habilitado.';});
 privacy.querySelector('#privacy-cancel').addEventListener('click',()=>privacy.close());privacy.querySelector('#privacy-close').addEventListener('click',()=>privacy.close());
 async function initializePublicCatalog(){
  try{
@@ -141,5 +140,19 @@ async function initializePublicCatalog(){
   if(title)title.textContent='CATÁLOGO NO DISPONIBLE';
  }
 }
-initializePublicCatalog().finally(()=>setTimeout(()=>{panel.classList.add('show');show();},5000));
+initializePublicCatalog().finally(async()=>{
+ panel.classList.add('show');
+ if(publicCatalog){
+  try{
+   const user=await getCurrentClientUser();
+   if(user){
+    try{
+     clientSession={user,...await loadClientPortalData({gymId:publicCatalog.gymId,user})};
+     showPortal();return;
+    }catch(error){clientSession=null;}
+   }
+  }catch(error){clientSession=null;}
+ }
+ show();
+});
 decorateHelp(document.querySelector('.catalog-hero'));document.addEventListener('click',e=>{const help=e.target.closest('[data-help]');if(help){e.preventDefault();e.stopPropagation();showHelp(help.dataset.help);}});
