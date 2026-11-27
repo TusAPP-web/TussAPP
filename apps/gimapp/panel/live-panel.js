@@ -64,15 +64,15 @@ function home() {
 function requestTurnSummary(item) {
   const labels = (item.requestedTurnIds || []).map(id => {
     const turn = state.catalog.turns.find(candidate => candidate.id === id);
-    return turn ? \`${turn.day} ${turn.start}–${turn.end} · ${turn.discipline}\` : id;
+    return turn ? `${turn.day} ${turn.start}–${turn.end} · ${turn.discipline}` : id;
   });
-  return labels.map(label => \`<div>${esc(label)}</div>\`).join('') || '—';
+  return labels.map(label => `<div>${esc(label)}</div>`).join('') || '—';
 }
 function requestsPage() {
-  return \`${heading('Solicitudes', 'Revisá los datos y horarios antes de decidir.')}<section class="card"><div class="card-head"><h2>Solicitudes pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => {
+  return `${heading('Solicitudes', 'Revisá los datos y horarios antes de decidir.')}<section class="card"><div class="card-head"><h2>Solicitudes pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => {
     const existingClient = state.clients.some(client => client.clientUid === item.clientUid);
-    return \`<tr><td>${person(\`${item.firstName} ${item.lastName}\`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>\`;
-  }).join(''), ['Cliente', 'Contacto', 'Horarios solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>\`;
+    return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>`;
+  }).join(''), ['Cliente', 'Contacto', 'Horarios solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`;
 }
 function clientsPage() { return `${heading('Clientes', 'Lista previa con ID, nombre y apellido.')}<section class="card">${state.clients.length ? table(state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td></tr>`).join(''), ['ID', 'Nombre y apellido']) : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`; }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
