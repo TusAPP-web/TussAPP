@@ -252,9 +252,18 @@ document.addEventListener('click', async event => {
         }
       }
     }
-    await saveGymSchedule({ gymId: membership.gymId, turns, allowScheduleOverlaps: allowOverlaps, gymName: document.querySelector('#catalog-name').value, published: document.querySelector('#catalog-published').checked, clientRegistrationEnabled: document.querySelector('#catalog-test-registration').checked });
-    toast('Horarios guardados.');
-    render();
+    const saveButton = button;
+    saveButton.disabled = true;
+    try {
+      await saveGymSchedule({ gymId: membership.gymId, turns, allowScheduleOverlaps: allowOverlaps, gymName: document.querySelector('#catalog-name').value, published: document.querySelector('#catalog-published').checked, clientRegistrationEnabled: document.querySelector('#catalog-test-registration').checked });
+      toast('Horarios y catálogo publicados.');
+      await render();
+    } catch (error) {
+      toast(error?.message || 'No se pudieron guardar los horarios y la publicación del catálogo.');
+    } finally {
+      if (saveButton.isConnected) saveButton.disabled = false;
+    }
+    return;
   }
 
   if (action === 'save-gym') { await updateGymProfile(membership.gymId, { name: document.querySelector('#gym-name').value.trim(), absenceNoticeHours: Number(document.querySelector('#absence-hours').value) }); toast('Configuración guardada.'); render(); }
