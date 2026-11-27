@@ -37,7 +37,13 @@ service cloud.firestore {
         && request.resource.data.phone is string
         && request.resource.data.phone.size() >= 6
         && request.resource.data.birthDate is timestamp
-        && request.resource.data.birthDate <= request.time - duration.value(6575, 'd')
+        && (
+          request.resource.data.birthDate.year() < request.time.year() - 18
+          || (request.resource.data.birthDate.year() == request.time.year() - 18
+            && (request.resource.data.birthDate.month() < request.time.month()
+              || (request.resource.data.birthDate.month() == request.time.month()
+                && request.resource.data.birthDate.day() <= request.time.day())))
+        )
         && request.resource.data.requestedTurnIds is list
         && request.resource.data.requestedTurnIds.size() >= 1
         && request.resource.data.requestedTurnIds.size() <= 8
