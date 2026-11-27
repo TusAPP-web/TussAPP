@@ -159,9 +159,11 @@ export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds
   const [requestSnapshot, clientSnapshot, catalog] = await Promise.all([
     getDoc(requestRef), getDoc(clientRef), loadPublicCatalog(gymId),
   ]);
-  if (!requestSnapshot.exists() || requestSnapshot.data().status !== 'approved') throw new Error('Tu solicitud anterior todavía está pendiente de revisión.');
-  if (!clientSnapshot.exists() || clientSnapshot.data().status !== 'active') throw new Error('Tu inscripción no está activa en este gimnasio.');
-  const client = clientSnapshot.data();
+  if (!requestSnapshot.exists() || !['approved', 'rejected'].includes(requestSnapshot.data().status)) throw new Error('Tu solicitud anterior todavía está pendiente de revisión.');
+  const request = requestSnapshot.data();
+  const client = clientSnapshot.exists() ? clientSnapshot.data() : null;
+  const activeClient = client?.status === 'active';
+  if (request.status === 'approved' && !activeClient) throw new Error('Tu inscripción no está activa en este gimnasio.');
   const validIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
   const selectedIds = [...new Set(turnIds)];
   if (selectedIds.some(id => !validIds.has(id))) throw new Error('Algún horario ya no está publicado. Actualizá la página y volvé a elegir.');
@@ -170,6 +172,8 @@ export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds
     const turn = turnsById.get(id);
     return !turn || Number(turn.capacity) <= Number(turn.enrolled);
   })) throw new Error('Algún horario ya no tiene vacantes. Actualizá el catálogo.');
+  const assignedIds = activeClient && Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [];
+  if (selectedIds.some(id => assignedIds.includes(id))) throw new Error('Elegí solo horarios que todavía no tenés asignados.');
   if (selectedIds.length > 8) throw new Error('La solicitud no puede superar 8 horarios.');
   await updateDoc(requestRef, {
     requestedTurnIds: selectedIds,
