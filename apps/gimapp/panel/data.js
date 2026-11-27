@@ -65,7 +65,7 @@ export async function getCatalogConfiguration(gymId) {
   };
 }
 
-export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gymName, published }) {
+export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gymName, published, clientRegistrationEnabled = false }) {
   const { db } = await getFirebaseServices();
   const scheduleTurns = (Array.isArray(turns) ? turns : []).map(turn => ({
     id: cleanText(turn.id),
@@ -88,6 +88,9 @@ export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gym
     turns: scheduleTurns,
     turnIds: scheduleTurns.map(turn => turn.id),
     published: Boolean(published),
+    clientRegistrationEnabled: Boolean(clientRegistrationEnabled),
+    clientRegistrationMode: clientRegistrationEnabled ? 'test' : 'disabled',
+    privacyPolicyVersion: clientRegistrationEnabled ? 'test-only-v1' : '',
     updatedAt: serverTimestamp(),
   }, { merge: true });
 }
@@ -97,6 +100,23 @@ export async function updateGymProfile(gymId, values) {
   await updateDoc(gymDoc(db, gymId), { ...values, updatedAt: serverTimestamp() });
 }
 
+async function syncPublicCatalogEnrollment(gymId) {
+  const { db } = await getFirebaseServices();
+  const publicRef = doc(db, 'publicCatalog', gymId);
+  const [publicSnapshot, clientsSnapshot] = await Promise.all([
+    getDoc(publicRef),
+    getDocs(collection(db, 'gyms', gymId, 'clients')),
+  ]);
+  if (!publicSnapshot.exists()) return;
+  const catalog = publicSnapshot.data();
+  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => client.status === 'active');
+  const turns = (Array.isArray(catalog.turns) ? catalog.turns : []).map(turn => ({
+    ...turn,
+    enrolled: activeClients.filter(client => Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turn.id)).length,
+  }));
+  await setDoc(publicRef, { turns, turnIds: turns.map(turn => turn.id), updatedAt: serverTimestamp() }, { merge: true });
+}
+
 export async function approveRequest({ gymId, requestId, actorUid, assignedTurnIds = [] }) {
   const { db } = await getFirebaseServices();
   const requestRef = doc(db, 'gyms', gymId, 'requests', requestId);
@@ -104,14 +124,36 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
   if (!requestSnapshot.exists()) throw new Error('La solicitud ya no existe.');
   const request = requestSnapshot.data();
   if (request.status !== 'pending') throw new Error('La solicitud ya fue atendida.');
+
+  const publicSnapshot = await getDoc(doc(db, 'publicCatalog', gymId));
+  if (!publicSnapshot.exists() || publicSnapshot.data().published !== true) throw new Error('El catálogo de este gimnasio no está publicado.');
+  const catalog = publicSnapshot.data();
   const clientRef = doc(db, 'gyms', gymId, 'clients', request.clientUid);
-  const existingClientSnapshot = await getDoc(clientRef);
-  const existingAssignedTurnIds = existingClientSnapshot.exists() && Array.isArray(existingClientSnapshot.data().assignedTurnIds)
-    ? existingClientSnapshot.data().assignedTurnIds : [];
-  const requestedTurnIds = Array.isArray(request.requestedTurnIds) ? request.requestedTurnIds : [];
-  const finalAssignedTurnIds = Array.isArray(assignedTurnIds) && assignedTurnIds.length
-    ? assignedTurnIds : [...new Set([...existingAssignedTurnIds, ...requestedTurnIds])];
-  const displayId = `CL-${request.clientUid.slice(0, 8).toUpperCase()}`;
+  const [existingClientSnapshot, clientsSnapshot] = await Promise.all([
+    getDoc(clientRef),
+    getDocs(collection(db, 'gyms', gymId, 'clients')),
+  ]);
+  const existingClient = existingClientSnapshot.exists() ? existingClientSnapshot.data() : null;
+  const existingAssignedTurnIds = Array.isArray(existingClient?.assignedTurnIds) ? existingClient.assignedTurnIds : [];
+  const requestedTurnIds = Array.isArray(request.requestedTurnIds) ? [...new Set(request.requestedTurnIds)] : [];
+  if (!requestedTurnIds.length) throw new Error('La solicitud no contiene horarios para aprobar.');
+  const finalAssignedTurnIds = [...new Set([
+    ...existingAssignedTurnIds,
+    ...requestedTurnIds,
+    ...(Array.isArray(assignedTurnIds) ? assignedTurnIds : []),
+  ])];
+  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => client.status === 'active');
+  const publishedTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : []);
+  const publicTurns = Array.isArray(catalog.turns) ? catalog.turns : [];
+  for (const turnId of requestedTurnIds) {
+    if (existingAssignedTurnIds.includes(turnId)) continue;
+    const turn = publicTurns.find(item => item.id === turnId);
+    if (!publishedTurnIds.has(turnId) || !turn) throw new Error('Uno de los horarios solicitados ya no está publicado. Actualizá el catálogo antes de aprobar.');
+    const enrolled = activeClients.filter(client => Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turnId)).length;
+    if (enrolled >= Number(turn.capacity)) throw new Error(`El horario ${turn.day} ${turn.start}–${turn.end} ya completó su cupo. No se aprobó la solicitud.`);
+  }
+
+  const displayId = existingClient?.displayId || `CL-${request.clientUid.slice(0, 8).toUpperCase()}`;
   const batch = writeBatch(db);
   batch.set(clientRef, {
     clientUid: request.clientUid,
@@ -122,12 +164,13 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
     email: request.email || null,
     assignedTurnIds: finalAssignedTurnIds,
     status: 'active',
-    joinedAt: serverTimestamp(),
+    joinedAt: existingClient?.joinedAt || serverTimestamp(),
     updatedAt: serverTimestamp(),
   }, { merge: true });
   batch.update(requestRef, { status: 'approved', clientId: displayId, reviewedBy: actorUid, reviewedAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  batch.set(doc(db, 'gyms', gymId, 'audit', `request-approved-${requestId}`), { type: 'request-approved', requestId, clientUid: request.clientUid, actorUid, createdAt: serverTimestamp() });
+  batch.set(doc(db, 'gyms', gymId, 'audit', `request-approved-${requestId}-${Date.now()}`), { type: 'request-approved', requestId, clientUid: request.clientUid, actorUid, createdAt: serverTimestamp() });
   await batch.commit();
+  await syncPublicCatalogEnrollment(gymId);
   return { clientId: displayId };
 }
 
