@@ -1,17 +1,16 @@
-import {getAbsenceNoticeHours} from '../panel/modulos/configuracion.js';
-import {loadPublicCatalog} from './firebase-client.js';
+import {loadPublicCatalog, registerClientWithPassword, signInClientWithPassword, loadClientPortalData, signOutClient, getCurrentClientUser} from './firebase-client.js';
+import {APP_CONFIG} from '../config.js';
 import {decorateHelp,showHelp} from '../panel/modulos/ayuda.js';
 
 const panel=document.querySelector('#catalog-login'),host=document.querySelector('#catalog-forms'),privacy=document.querySelector('#privacy-dialog');
-let privacyAccepted=false,portalTab='turnos',publicCatalog=null,catalogLoadError='Cargando los datos publicados del gimnasio…';
+let privacyAccepted=false,portalTab='turnos',publicCatalog=null,clientSession=null,catalogLoadError='Cargando los datos publicados del gimnasio…';
 const emailField=`<label class="field">Correo electrónico<input name="email" type="email" required autocomplete="email"></label>`;
 const passwordField=`<label class="field password-field">Contraseña<span class="password-control"><input name="password" type="password" required autocomplete="current-password"><button class="password-toggle" type="button" data-password-toggle aria-label="Mostrar contraseña">Mostrar</button></span></label>`;
 const todayLocal=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const weekdays=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
 let demo={requests:[],waitlist:[],absences:[],recoveries:[],selected:[]};
-function previewButton(){return publicCatalog?'<button class="button full" type="button" id="open-demo-portal">Ver horarios publicados</button>':'';}
-function catalogStatus(){return publicCatalog?`<p class="notice" id="catalog-status">Catálogo de <b>${escapeHtml(publicCatalog.gymName||'Gimnasio')}</b>. Los horarios se publican desde la configuración del gimnasio. El acceso y las solicitudes siguen en modo demostración.</p>`:`<p class="notice" id="catalog-status">${escapeHtml(catalogLoadError||'No se pudo cargar el catálogo publicado.')}</p>`;}
+function catalogStatus(){return publicCatalog?`<p class="notice" id="catalog-status">Catálogo de <b>${escapeHtml(publicCatalog.gymName||'Gimnasio')}</b>. Aquí podés consultar los horarios publicados y acceder con tu cuenta de cliente.</p>`:`<p class="notice" id="catalog-status">${escapeHtml(catalogLoadError||'No se pudo cargar el catálogo publicado.')}</p>`;}
 function publicTurns(){return Array.isArray(publicCatalog?.turns)?publicCatalog.turns.map(t=>({...t,capacity:Number(t.capacity)||0,enrolled:Number(t.enrolled)||0,waitlist:Boolean(t.waitlist)})).filter(t=>t.id&&t.day&&t.start&&t.end):[];}
 function scheduleOptions(){const turns=publicTurns();if(!turns.length)return '<p class="notice">El gimnasio todavía no publicó turnos disponibles. No podés seleccionar horarios hasta que el dueño publique su configuración.</p>';return `<fieldset class="schedule-options"><legend>Días y horarios que querés solicitar</legend>${weekdays.map(day=>{const dayTurns=turns.filter(t=>t.day===day);return dayTurns.length?`<div class="schedule-day"><b>${day}</b>${dayTurns.map(t=>{const vacant=Math.max(0,t.capacity-t.enrolled),canSelect=vacant>0||t.waitlist;return `<label class="schedule-option ${canSelect?'':'unavailable'}"><input type="checkbox" name="schedule" value="${escapeHtml(t.id)}" ${canSelect?'':'disabled'}><span><strong>${escapeHtml(t.start)}–${escapeHtml(t.end)} · ${escapeHtml(t.discipline)}${t.instructor?` · ${escapeHtml(t.instructor)}`:''}</strong><small>${vacant>0?`${vacant} vacante${vacant===1?'':'s'}`:t.waitlist?'Completo · permite lista de espera':'Completo · sin vacantes'}</small></span></label>`;}).join('')}</div>`:'';}).join('')}</fieldset>`;}
 function show(mode='login'){
