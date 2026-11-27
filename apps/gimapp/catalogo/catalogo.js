@@ -127,6 +127,25 @@ host.addEventListener('click',async event=>{
   await signOutClient().catch(()=>undefined);
   clientSession=null;panel.classList.remove('portal-mode');show();return;
  }
+ if(button.dataset.portal==='submit-turn-request'){
+  const selected=clientSession?.selectedTurnIds||[];
+  if(!selected.length){alert('Seleccioná al menos un horario nuevo.');return;}
+  button.disabled=true;
+  try{
+   await requestClientTurns({gymId:publicCatalog.gymId,user:clientSession.user,turnIds:selected});
+   const portalData=await loadClientPortalData({gymId:publicCatalog.gymId,user:clientSession.user});
+   clientSession={...clientSession,...portalData,selectedTurnIds:[]};
+   portalTab='solicitudes';paintPortal();
+  }catch(error){alert(authErrorMessage(error));}
+  finally{if(button.isConnected)button.disabled=false;}
+  return;
+ }
+});
+host.addEventListener('change',event=>{
+ const input=event.target.closest('[data-request-turn]');
+ if(!input||!clientSession)return;
+ const selected=clientSession.selectedTurnIds||[];
+ clientSession.selectedTurnIds=input.checked?[...new Set([...selected,input.value])]:selected.filter(id=>id!==input.value);
 });
 privacy.querySelector('#privacy-accept').addEventListener('change',e=>privacy.querySelector('#privacy-confirm').disabled=!e.target.checked);
 privacy.querySelector('#privacy-confirm').addEventListener('click',()=>{privacyAccepted=true;privacy.close();const state=host.querySelector('#privacy-state');if(state)state.textContent='Consentimiento aceptado para este formulario. Se adjuntará a la solicitud cuando el registro esté habilitado.';});
