@@ -13,8 +13,17 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/publicCatalog/$(gymId))
         && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.published == true;
     }
-    function validInitialClientRequest(gymId, requestId) {
+    function validRequestedTurnIds(gymId) {
       let catalog = get(/databases/$(database)/documents/publicCatalog/$(gymId)).data;
+      return publishedCatalog(gymId)
+        && catalog.turnIds is list
+        && request.resource.data.requestedTurnIds is list
+        && request.resource.data.requestedTurnIds.size() >= 1
+        && request.resource.data.requestedTurnIds.size() <= 8
+        && request.resource.data.requestedTurnIds.toSet().size() == request.resource.data.requestedTurnIds.size()
+        && request.resource.data.requestedTurnIds.toSet().difference(catalog.turnIds.toSet()).size() == 0;
+    }
+    function validInitialClientRequest(gymId, requestId) {
       return signedIn()
         && requestId == request.auth.uid
         && publishedCatalog(gymId)
@@ -29,6 +38,7 @@ service cloud.firestore {
           'consentedAt', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.clientUid == request.auth.uid
+        && request.resource.data.email is string
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.firstName is string
         && request.resource.data.firstName.size() >= 2
@@ -44,12 +54,7 @@ service cloud.firestore {
               || (request.resource.data.birthDate.month() == request.time.month()
                 && request.resource.data.birthDate.day() <= request.time.day())))
         )
-        && request.resource.data.requestedTurnIds is list
-        && request.resource.data.requestedTurnIds.size() >= 1
-        && request.resource.data.requestedTurnIds.size() <= 8
-        && request.resource.data.requestedTurnIds.toSet().size() == request.resource.data.requestedTurnIds.size()
-        && catalog.turnIds is list
-        && request.resource.data.requestedTurnIds.toSet().difference(catalog.turnIds.toSet()).size() == 0
+        && validRequestedTurnIds(gymId)
         && request.resource.data.status == 'pending'
         && request.resource.data.privacyPolicyVersion is string
         && request.resource.data.privacyPolicyVersion.size() > 0
@@ -58,7 +63,18 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp;
     }
-
+    function validClientTurnRequestUpdate(gymId) {
+      return signedIn()
+        && resource.data.clientUid == request.auth.uid
+        && resource.data.status == 'approved'
+        && exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
+        && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
+        && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestedTurnIds', 'status', 'updatedAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.updatedAt is timestamp
+        && validRequestedTurnIds(gymId);
+    }
     match /users/{userUid} {
       allow get: if signedIn() && request.auth.uid == userUid;
       allow create: if signedIn()
@@ -113,7 +129,7 @@ service cloud.firestore {
       match /requests/{requestId} {
         allow create: if validInitialClientRequest(gymId, requestId);
         allow get, list: if clientIsSelf() || attendanceManager(gymId);
-        allow update: if administrator(gymId);
+        allow update: if administrator(gymId) || (requestId == request.auth.uid && validClientTurnRequestUpdate(gymId));
         allow delete: if false;
       }
       match /waitlist/{entryId} {
