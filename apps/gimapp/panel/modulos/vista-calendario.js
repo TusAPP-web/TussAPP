@@ -2,7 +2,6 @@ const WEEKDAYS = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','S�
 const SHORT = ['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
 let activeKey = '';
 let preferences = { days:[0,1,2,3,4,5,6], onlyWithTurns:false };
-let settingsOpen = false;
 const boundApps = new WeakSet();
 
 function loadPreferences(key) {
@@ -58,12 +57,11 @@ export function calendarViewHtml({ month, turns, dateKey, esc, gymId, userId }) 
     return `<button class="calendar-cell ${date.getMonth() !== month.getMonth() ? 'outside' : ''}" data-date="${dateKey(date)}"><span class="day-number">${date.getDate()}</span><span class="day-turn-count">${dayTurns.length} ${dayTurns.length === 1 ? 'turno' : 'turnos'}</span>${preview}${more}</button>`;
   }).join('')).join('');
 
-  const settings = ``;
   const formattedMonth = new Intl.DateTimeFormat('es-AR', { month:'long', year:'numeric' }).format(month);
   const monthLabel = formattedMonth.charAt(0).toLocaleUpperCase('es-AR') + formattedMonth.slice(1);
   const columns = Math.max(1, visibleDays.length);
 
-  return `<section class="card calendar-card"><div class="card-head"><h2>Calendario</h2><div class="calendar-card-actions"><button class="button small" data-action="today">Hoy</button></div></div><div class="calendar-toolbar"><button class="button small" data-action="prev-month" aria-label="Mes anterior">‹</button><strong>${monthLabel}</strong><button class="button small" data-action="next-month" aria-label="Mes siguiente">›</button></div><div class="calendar-grid" style="--calendar-columns:${columns}">${visibleDays.map(day => `<div class="calendar-dayname">${day.short}</div>`).join('')}${weekRows}</div>${visibleDays.length ? '' : '<p class="small muted calendar-empty-days">No hay días seleccionados para mostrar. Abrí «Días visibles» y elegí al menos uno.</p>'}</section>`;
+  return `<section class="card calendar-card"><div class="card-head"><h2>Calendario</h2><div class="calendar-card-actions"><button class="button small" data-action="today">Hoy</button></div></div><div class="calendar-toolbar"><button class="button small" data-action="prev-month" aria-label="Mes anterior">‹</button><strong>${monthLabel}</strong><button class="button small" data-action="next-month" aria-label="Mes siguiente">›</button></div><div class="calendar-grid" style="--calendar-columns:${columns}">${visibleDays.map(day => `<div class="calendar-dayname">${day.short}</div>`).join('')}${weekRows}</div>${visibleDays.length ? '' : '<p class="small muted calendar-empty-days">No hay horarios de atención configurados para mostrar. Podés agregarlos desde Configuración.</p>'}</section>`;
 }
 
 export function bindCalendarSettings(app, gymId, userId, rerender, toast) {
@@ -71,21 +69,9 @@ export function bindCalendarSettings(app, gymId, userId, rerender, toast) {
   boundApps.add(app);
   app.addEventListener('change', event => {
     const target = event.target;
-    if (!target.matches('.calendar-only-turn-days, .calendar-config-only-attention')) return;
-    loadPreferences(`gimapp-calendar-view-v1:${gymId}:${userId}`);
-    if (target.matches('.calendar-only-turn-days, .calendar-config-only-attention')) {
-      preferences.onlyWithTurns = target.checked;
-    } else {
-      const selected = [...app.querySelectorAll('.calendar-day-choice:checked')].map(input => Number(input.value));
-      if (!selected.length) {
-        target.checked = true;
-        toast('Elegí al menos un día para mostrar.');
-        return;
-      }
-      preferences.days = selected;
-    }
-    savePreferences();
-    settingsOpen = true;
+    if (!target.matches('.calendar-config-only-attention')) return;
+    setCalendarShowsOnlyScheduledDays(gymId, userId, target.checked);
+    toast(target.checked ? 'El calendario mostrará solo los días de atención.' : 'El calendario mostrará el mes completo.');
     rerender();
   });
 }
