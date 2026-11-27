@@ -76,8 +76,11 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
     const validTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
     if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
     const { db } = await getClientServices();
+    const requestRef = doc(db, 'gyms', gymId, 'requests', user.uid);
+    const existingRequest = await getDoc(requestRef);
+    if (existingRequest.exists()) throw new Error('Esta cuenta ya tiene una solicitud en este gimnasio. Iniciá sesión para consultar su estado.');
     if (!user.emailVerified && user.email) await sendEmailVerification(user);
-    await setDoc(doc(db, 'gyms', gymId, 'requests', user.uid), {
+    await setDoc(requestRef, {
       clientUid: user.uid,
       firstName: text(firstName),
       lastName: text(lastName),
