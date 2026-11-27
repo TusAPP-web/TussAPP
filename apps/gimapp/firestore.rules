@@ -74,7 +74,8 @@ service cloud.firestore {
           || (exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
             && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
             && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active'))
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestedTurnIds', 'status', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestedTurnIds', 'status', 'rejectionMessage', 'updatedAt'])
+        && request.resource.data.rejectionMessage == null
         && request.resource.data.status == 'pending'
         && request.resource.data.updatedAt is timestamp
         && validRequestedTurnIds(gymId);
