@@ -1,5 +1,4 @@
-// GimAPP · versión 0.1 · 3 de noviembre de 2026.
-// Identidad y solicitud inicial del cliente. Las contraseñas no se guardan en Firestore.
+// GimAPP · registro y acceso de clientes mediante Firebase Authentication.
 import {
   createUserWithEmailAndPassword,
   deleteUser,
@@ -8,12 +7,13 @@ import {
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signOut,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import { doc, getDoc, serverTimestamp, setDoc } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { APP_CONFIG } from '../config.js';
 import { getFirebaseServices } from '../firebase.js';
 
-function text(value) { return String(value || '').trim().replace(/\s+/g, ' '); }
+function text(value) { return String(value || '').trim().replace(/\\s+/g, ' '); }
 function googleProvider() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
@@ -21,60 +21,112 @@ function googleProvider() {
 }
 export function catalogGymId() { return new URLSearchParams(window.location.search).get('gym') || ''; }
 
-function validateRegistration({ firstName, lastName, phone, birthDate, turnIds }) {
+function assertClientRegistrationEnabled() {
+  if (!APP_CONFIG.clientRegistrationEnabled || !APP_CONFIG.privacyPolicyVersion) {
+    throw new Error('La creación de cuentas todavía no está habilitada. El gimnasio debe completar y publicar la política de privacidad antes de recibir datos de clientes.');
+  }
+}
+
+function validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email, password, consented }) {
   if (text(firstName).length < 2 || text(lastName).length < 2 || text(phone).length < 6) throw new Error('Completá nombre, apellido y teléfono.');
+  if (!text(email) || !/^\\S+@\\S+\\.\\S+$/.test(text(email))) throw new Error('Ingresá un correo electrónico válido.');
+  if (typeof password !== 'string' || password.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
   const birth = new Date(`${birthDate}T12:00:00`);
   const adultLimit = new Date();
   adultLimit.setFullYear(adultLimit.getFullYear() - 18);
   if (!birthDate || Number.isNaN(birth.getTime()) || birth > adultLimit) throw new Error('GimAPP admite por ahora solo personas de 18 años o más.');
-  if (!Array.isArray(turnIds) || turnIds.length === 0) throw new Error('Elegí al menos un turno con vacante.');
+  if (!Array.isArray(turnIds) || turnIds.length === 0 || turnIds.length > 8) throw new Error('Elegí entre 1 y 8 horarios publicados.');
+  if (new Set(turnIds).size !== turnIds.length) throw new Error('Hay horarios repetidos en la selección.');
+  if (consented !== true) throw new Error('Antes de enviar, leé y aceptá la información de privacidad.');
 }
 
 export async function loadPublicCatalog(gymId = catalogGymId()) {
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
   const { db } = await getFirebaseServices();
   const snapshot = await getDoc(doc(db, 'publicCatalog', gymId));
-  if (!snapshot.exists() || snapshot.data().published !== true) throw new Error('Este catálogo no está disponible. Pedí al gimnasio su enlace actualizado.');
+  if (!snapshot.exists() || snapshot.data().published !== true) throw new Error('Este catálogo no está disponible. Pedí al gimnasio su enlace actualizado');
   return { gymId, ...snapshot.data() };
 }
 
-async function saveInitialRequest({ user, gymId, firstName, lastName, phone, birthDate, turnIds, removeNewUserOnFailure }) {
-  validateRegistration({ firstName, lastName, phone, birthDate, turnIds });
-  if (!APP_CONFIG.clientRegistrationEnabled || !APP_CONFIG.privacyPolicyVersion) throw new Error('El registro de clientes todavía no está habilitado.');
+async function saveInitialRequest({ user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure }) {
+  validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email:user.email, password:'valid', consented });
+  const catalog = await loadPublicCatalog(gymId);
+  const validTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
+  if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
   const { db } = await getFirebaseServices();
   try {
-    await setDoc(doc(db, 'gyms', gymId, 'requests', user.uid), {
-      clientUid: user.uid, firstName: text(firstName), lastName: text(lastName), phone: text(phone), email: user.email || null,
-      birthDate, requestedTurnIds: [...new Set(turnIds)], status: 'pending', privacyPolicyVersion: APP_CONFIG.privacyPolicyVersion,
-      consentedAt: serverTimestamp(), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-    });
     if (!user.emailVerified && user.email) await sendEmailVerification(user);
-    return { gymId, requestId: user.uid };
+    await setDoc(doc(db, 'gyms', gymId, 'requests', user.uid), {
+      clientUid: user.uid,
+      firstName: text(firstName),
+      lastName: text(lastName),
+      phone: text(phone),
+      email: user.email || null,
+      birthDate,
+      requestedTurnIds: [...new Set(turnIds)],
+      status: 'pending',
+      privacyPolicyVersion: APP_CONFIG.privacyPolicyVersion,
+      consentGiven: true,
+      consentedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { gymId, requestId: user.uid, user };
   } catch (error) {
     if (removeNewUserOnFailure) await deleteUser(user).catch(() => undefined);
     throw error;
   }
 }
 
-export async function registerClientWithPassword({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, email, password }) {
+export async function registerClientWithPassword({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, email, password, consented }) {
+  assertClientRegistrationEnabled();
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
+  validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email, password, consented });
   const { auth } = await getFirebaseServices();
   const credential = await createUserWithEmailAndPassword(auth, text(email), password);
-  return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, removeNewUserOnFailure: true });
+  return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: true });
 }
 
-export async function registerClientWithGoogle({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds }) {
+export async function registerClientWithGoogle({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, consented }) {
+  assertClientRegistrationEnabled();
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
   const { auth } = await getFirebaseServices();
   const credential = await signInWithPopup(auth, googleProvider());
-  return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, removeNewUserOnFailure: getAdditionalUserInfo(credential)?.isNewUser === true });
+  return saveInitialRequest({ user: credential.user, gymId, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: getAdditionalUserInfo(credential)?.isNewUser === true });
 }
 
 export async function signInClientWithPassword({ email, password }) {
   const { auth } = await getFirebaseServices();
   return signInWithEmailAndPassword(auth, text(email), password);
 }
+
 export async function signInClientWithGoogle() {
   const { auth } = await getFirebaseServices();
   return signInWithPopup(auth, googleProvider());
+}
+
+export async function loadClientPortalData({ gymId = catalogGymId(), user }) {
+  if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
+  if (!user?.uid) throw new Error('La sesión del cliente no está disponible.');
+  const { db } = await getFirebaseServices();
+  const readOwnDoc = async reference => {
+    try {
+      const snapshot = await getDoc(reference);
+      return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+    } catch (error) {
+      if (error?.code === 'permission-denied' || error?.code === 'firestore/permission-denied') return null;
+      throw error;
+    }
+  };
+  const [request, client] = await Promise.all([
+    readOwnDoc(doc(db, 'gyms', gymId, 'requests', user.uid)),
+    readOwnDoc(doc(db, 'gyms', gymId, 'clients', user.uid)),
+  ]);
+  if (!request && !client) throw new Error('Esta cuenta no tiene una solicitud ni un alta vinculada a este gimnasio. Usá el enlace del catálogo donde te registraste.');
+  return { request, client };
+}
+
+export async function signOutClient() {
+  const { auth } = await getFirebaseServices();
+  await signOut(auth);
 }
