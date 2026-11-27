@@ -103,7 +103,6 @@ app.addEventListener('change', event => {
   const source = row?.closest('[data-schedule-day-group]');
   const destination = app.querySelector(`[data-schedule-day-group="${select.value}"]`);
   if (!row || !source || !destination || source === destination) return;
-  source.querySelector('.schedule-day-rows')?.append(row);
   destination.querySelector('.schedule-day-rows')?.append(row);
   destination.open = true;
   refreshScheduleDayCount(source);
