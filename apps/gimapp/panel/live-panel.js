@@ -16,6 +16,35 @@ const initials = name => name.split(' ').filter(Boolean).slice(0, 2).map(part =>
 const person = name => `<span class="person"><span class="avatar">${esc(initials(name))}</span>${esc(name)}</span>`;
 
 function toast(message) { const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2800); }
+function getOwnCatalogUrl() {
+  const url = new URL('../catalogo/index.html', window.location.href);
+  url.searchParams.set('gym', membership.gymId);
+  return url.href;
+}
+async function copyOwnCatalogUrl() {
+  const url = getOwnCatalogUrl();
+  try {
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const field = document.createElement('textarea');
+      field.value = url;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.append(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('No se pudo copiar al portapapeles.');
+    }
+    toast(state.catalog.published === true
+      ? 'Enlace del catálogo de tu gimnasio copiado.'
+      : 'Enlace copiado. Para que esté disponible, publicá el catálogo en Configuración.');
+  } catch (error) {
+    toast('No se pudo copiar automáticamente. Probá nuevamente desde Chrome.');
+  }
+}
 function heading(title, subtitle, action = '') { return `<div class="page-heading"><div><span class="eyebrow">${esc(state.gym?.name || 'GIMAPP')}</span><h1>${title}</h1><p>${subtitle}</p></div>${action}</div>`; }
 function table(rows, headers) { return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(item => `<th>${item}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`; }
 function openModal(title, body, actions = '') { modalContent.innerHTML = `<div class="modal-inner"><div class="modal-head"><h2>${title}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>${body}<div class="modal-actions">${actions}</div></div>`; modal.showModal(); }
@@ -89,6 +118,8 @@ function settingsPage() {
       <label class="field">Nombre público<input id="catalog-name" value="${esc(state.catalog.gymName || state.gym.name)}"></label>
       <label class="consent"><input id="catalog-published" type="checkbox" ${state.catalog.published ? 'checked' : ''}><span>Publicar estos horarios para clientes.</span></label>
       <button class="button primary" data-action="save-schedule">Guardar horarios y publicar configuración</button>
+      <p class="small muted">Compartí el catálogo público exclusivo de este gimnasio.</p>
+      <button class="button soft" type="button" data-action="copy-catalog-link">Copiar enlace del catálogo</button>
     </section>`;
 }
 function plansPage() { return `${heading('Planes de GimAPP', 'Los cobros se configurarán más adelante.')}<section class="card"><h2>Plan actual: ${esc(state.gym.plan || 'free')}</h2><p class="muted">Para consultas sobre Pro o Gold: <a href="mailto:tusappasistente@gmail.com">tusappasistente@gmail.com</a>.</p></section>`; }
@@ -114,6 +145,7 @@ document.addEventListener('click', async event => {
   if (button.dataset.page) { event.preventDefault(); page = button.dataset.page; render(); return; }
   if (button.dataset.date) { selectedDate = new Date(`${button.dataset.date}T12:00:00`); page = 'fecha'; render(); return; }
   const action = button.dataset.action;
+  if (action === 'copy-catalog-link') { await copyOwnCatalogUrl(); return; }
   if (action === 'today') { month = new Date(); render(); }
   if (action === 'prev-month') { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); }
   if (action === 'next-month') { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); render(); }
