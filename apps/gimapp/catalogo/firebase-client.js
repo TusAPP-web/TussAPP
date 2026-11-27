@@ -40,11 +40,8 @@ function googleProvider() {
 export function catalogGymId() { return new URLSearchParams(window.location.search).get('gym') || ''; }
 
 function assertClientRegistrationEnabled(catalog) {
-  if (catalog?.clientRegistrationEnabled !== true || !catalog?.privacyPolicyVersion) {
-    throw new Error('Este gimnasio todavía no habilitó las altas de clientes en su catálogo.');
-  }
-  if (catalog.clientRegistrationMode === 'test' && catalog.privacyPolicyVersion !== 'test-only-v1') {
-    throw new Error('La configuración de prueba del catálogo no es válida. Pedí al gimnasio que vuelva a guardar su publicación');
+  if (catalog?.clientRegistrationEnabled !== true || catalog?.clientRegistrationMode !== 'test') {
+    throw new Error('Las altas de clientes están habilitadas únicamente en el modo de prueba de este gimnasio.');
   }
 }
 
@@ -98,7 +95,7 @@ async function saveInitialRequest({ user, gymId, catalog, firstName, lastName, p
       birthDate: Timestamp.fromDate(new Date(`${birthDate}T12:00:00`)),
       requestedTurnIds: [...new Set(turnIds)],
       status: 'pending',
-      privacyPolicyVersion: catalog.privacyPolicyVersion,
+      privacyPolicyVersion: catalog.privacyPolicyVersion || 'test-only-v1',
       consentGiven: true,
       consentedAt: serverTimestamp(),
       createdAt: serverTimestamp(),
