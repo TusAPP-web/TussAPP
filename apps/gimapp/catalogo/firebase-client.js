@@ -71,7 +71,7 @@ async function saveInitialRequest({ user, gymId, firstName, lastName, phone, bir
   const catalog = await loadPublicCatalog(gymId);
   const validTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
   if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
-  const { db } = await getFirebaseServices();
+  const { db } = await getClientServices();
   try {
     if (!user.emailVerified && user.email) await sendEmailVerification(user);
     await setDoc(doc(db, 'gyms', gymId, 'requests', user.uid), {
