@@ -156,12 +156,17 @@ export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds
   const { db } = await getClientServices();
   const requestRef = doc(db, 'gyms', gymId, 'requests', user.uid);
   const clientRef = doc(db, 'gyms', gymId, 'clients', user.uid);
-  const [requestSnapshot, clientSnapshot, catalog] = await Promise.all([
-    getDoc(requestRef), getDoc(clientRef), loadPublicCatalog(gymId),
+  const [requestSnapshot, catalog] = await Promise.all([
+    getDoc(requestRef), loadPublicCatalog(gymId),
   ]);
+  let clientSnapshot = null;
+  try { clientSnapshot = await getDoc(clientRef); }
+  catch (error) {
+    if (error?.code !== 'permission-denied' && error?.code !== 'firestore/permission-denied') throw error;
+  }
   if (!requestSnapshot.exists() || !['approved', 'rejected'].includes(requestSnapshot.data().status)) throw new Error('Tu solicitud anterior todavía está pendiente de revisión.');
   const request = requestSnapshot.data();
-  const client = clientSnapshot.exists() ? clientSnapshot.data() : null;
+  const client = clientSnapshot?.exists() ? clientSnapshot.data() : null;
   const activeClient = client?.status === 'active';
   if (request.status === 'approved' && !activeClient) throw new Error('Tu inscripción no está activa en este gimnasio.');
   const validIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
