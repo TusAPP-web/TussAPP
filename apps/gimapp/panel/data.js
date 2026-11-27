@@ -177,8 +177,10 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
 export async function rejectRequest({ gymId, requestId, actorUid, message = '' }) {
   const { db } = await getFirebaseServices();
   const requestRef = doc(db, 'gyms', gymId, 'requests', requestId);
+  const snapshot = await getDoc(requestRef);
+  if (!snapshot.exists() || snapshot.data().status !== 'pending') throw new Error('La solicitud ya fue atendida o no existe.');
   await updateDoc(requestRef, { status: 'rejected', rejectionMessage: cleanText(message) || null, reviewedBy: actorUid, reviewedAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  await setDoc(doc(db, 'gyms', gymId, 'audit', `request-rejected-${requestId}`), { type: 'request-rejected', requestId, actorUid, createdAt: serverTimestamp() });
+  await setDoc(doc(db, 'gyms', gymId, 'audit', `request-rejected-${requestId}-${Date.now()}`), { type: 'request-rejected', requestId, actorUid, createdAt: serverTimestamp() });
 }
 
 export async function saveAttendance({ gymId, trainerUid, clientUid, turnId, date, status }) {
