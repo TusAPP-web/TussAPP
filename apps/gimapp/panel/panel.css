@@ -34,3 +34,36 @@
 @media(prefers-reduced-motion:reduce){
   .sidebar,.mobile-menu-backdrop{transition:none}
 }
+
+
+/* Calendario adaptable y reducción de espacios en móvil. */
+.calendar-card-actions{display:flex;align-items:center;gap:7px}
+.calendar-toolbar{display:flex;align-items:center;justify-content:center;gap:10px;margin:6px 0 10px}
+.calendar-toolbar strong{font:700 14px Manrope;text-transform:capitalize;min-width:0;text-align:center}
+.calendar-grid{grid-template-columns:repeat(var(--calendar-columns,7),minmax(0,1fr))}
+.calendar-cell{min-width:0}
+.calendar-day-settings{position:relative}
+.calendar-day-settings>summary{list-style:none;white-space:nowrap}
+.calendar-day-settings>summary::-webkit-details-marker{display:none}
+.calendar-settings-panel{position:absolute;right:0;top:calc(100% + 7px);z-index:8;width:min(290px,calc(100vw - 30px));padding:13px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 35px #18251f24}
+.calendar-only-turns{display:flex;align-items:flex-start;gap:8px;font-size:11px;font-weight:700;line-height:1.4}
+.calendar-only-turns input,.calendar-day-options input{accent-color:var(--green);flex:none;margin:1px 0}
+.calendar-day-options{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;margin:13px 0}
+.calendar-day-options label{display:flex;align-items:center;gap:7px;font-size:11px}
+.calendar-settings-panel p{margin:0;line-height:1.45}
+.calendar-empty-days{padding:14px 5px}
+@media(max-width:650px){
+  .page-content{padding:11px 10px 40px}
+  .page-heading{margin-bottom:10px}
+  .page-heading h1{font-size:24px;margin:2px 0 4px}
+  .page-heading p{font-size:12px;line-height:1.35}
+  .calendar-card{padding:12px 8px}
+  .calendar-card .card-head{margin-bottom:7px}
+  .calendar-toolbar{margin:4px 0 8px;gap:9px}
+  .calendar-toolbar strong{font-size:13px}
+  .calendar-cell{min-height:86px;padding:6px}
+  .day-number{width:22px;height:22px;font-size:10px}
+  .day-turn-count{font-size:10px;line-height:1.3;margin-top:5px}
+  .turn-chip{font-size:10px;line-height:1.25;padding:4px 5px;white-space:normal;overflow-wrap:anywhere}
+  .calendar-day-settings>summary{padding:7px 9px;font-size:10px}
+}
