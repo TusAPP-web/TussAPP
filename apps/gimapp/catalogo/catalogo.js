@@ -15,6 +15,9 @@ function scheduleOptions(){const turns=publicTurns();if(!turns.length)return '<p
 function authErrorMessage(error){
  const code=error?.code||'';
  if(code==='auth/invalid-credential'||code==='auth/wrong-password'||code==='auth/user-not-found')return 'El correo o la contraseña no son correctos.';
+ if(code==='auth/invalid-email')return 'Ingresá un correo electrónico válido.';
+ if(code==='auth/operation-not-allowed')return 'Hay que habilitar el acceso por correo y contraseña en Firebase Authentication.';
+ if(code==='auth/unauthorized-domain')return 'Hay que autorizar tusapp-web.github.io en los dominios de Firebase Authentication.';
  if(code==='auth/email-already-in-use')return 'Ya existe una cuenta con ese correo. Elegí Iniciar sesión.';
  if(code==='auth/weak-password')return 'La contraseña es demasiado débil. Usá al menos 6 caracteres.';
  if(code==='auth/too-many-requests')return 'Hubo demasiados intentos. Esperá un momento y volvé a probar.';
