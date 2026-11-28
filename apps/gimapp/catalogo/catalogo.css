@@ -55,3 +55,6 @@
 .schedule-option{background:#e6f1e9;border:1px solid #c0d2c6}
 .privacy-dialog{border:1.5px solid #9fb8aa}
 .privacy-accept{border-top:1.5px solid #9fb8aa}
+
+/* Fondo de catálogo alineado con el fondo menta del panel. */
+body{background:var(--bg)}
