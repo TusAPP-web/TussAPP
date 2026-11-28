@@ -39,20 +39,12 @@ function googleProvider() {
 }
 export function catalogGymId() { return new URLSearchParams(window.location.search).get('gym') || ''; }
 
-function assertClientRegistrationEnabled(catalog) {
-  if (catalog?.clientRegistrationEnabled !== true || catalog?.clientRegistrationMode !== 'test') {
-    throw new Error('Las altas de clientes están habilitadas únicamente en el modo de prueba de este gimnasio.');
-  }
-}
-
 function validateClientProfile({ firstName, lastName, phone, birthDate, turnIds, email, consented }) {
   if (text(firstName).length < 2 || text(lastName).length < 2 || text(phone).length < 6) throw new Error('Completá nombre, apellido y teléfono.');
   if (!text(email) || !/^\S+@\S+\.\S+$/.test(text(email))) throw new Error('Ingresá un correo electrónico válido.');
   const birth = new Date(`${birthDate}T12:00:00`);
-  const adultLimit = new Date();
-  adultLimit.setFullYear(adultLimit.getFullYear() - 18);
-  if (!birthDate || Number.isNaN(birth.getTime()) || birth > adultLimit) throw new Error('GimAPP admite por ahora solo personas de 18 años o más.');
-  if (!Array.isArray(turnIds) || turnIds.length === 0 || turnIds.length > 8) throw new Error('Elegí entre 1 y 8 horarios publicados.');
+  if (!birthDate || Number.isNaN(birth.getTime())) throw new Error('Ingresá una fecha de nacimiento válida.');
+  if (!Array.isArray(turnIds) || turnIds.length === 0) throw new Error('Elegí al menos un horario publicado.');
   if (new Set(turnIds).size !== turnIds.length) throw new Error('Hay horarios repetidos en la selección.');
   if (consented !== true) throw new Error('Antes de enviar, leé y aceptá la información de privacidad');
 }
@@ -72,7 +64,6 @@ export async function loadPublicCatalog(gymId = catalogGymId()) {
 async function saveInitialRequest({ user, gymId, catalog, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure }) {
   try {
     validateClientProfile({ firstName, lastName, phone, birthDate, turnIds, email: user.email, consented });
-    assertClientRegistrationEnabled(catalog);
     const validTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : (catalog.turns || []).map(turn => turn.id));
     if (turnIds.some(id => !validTurnIds.has(id))) throw new Error('Uno de los horarios seleccionados ya no pertenece al catálogo publicado. Actualizá la página y volvé a elegir.');
     const { db } = await getClientServices();
@@ -95,7 +86,7 @@ async function saveInitialRequest({ user, gymId, catalog, firstName, lastName, p
       birthDate: Timestamp.fromDate(new Date(`${birthDate}T12:00:00`)),
       requestedTurnIds: [...new Set(turnIds)],
       status: 'pending',
-      privacyPolicyVersion: catalog.privacyPolicyVersion || 'test-only-v1',
+      privacyPolicyVersion: 'test-only-v1',
       consentGiven: true,
       consentedAt: serverTimestamp(),
       createdAt: serverTimestamp(),
@@ -111,17 +102,25 @@ async function saveInitialRequest({ user, gymId, catalog, firstName, lastName, p
 export async function registerClientWithPassword({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, email, password, consented }) {
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
   const catalog = await loadPublicCatalog(gymId);
-  assertClientRegistrationEnabled(catalog);
   validateRegistration({ firstName, lastName, phone, birthDate, turnIds, email, password, consented });
   const { auth } = await getClientServices();
-  const credential = await createUserWithEmailAndPassword(auth, text(email), password);
-  return saveInitialRequest({ user: credential.user, gymId, catalog, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: true });
+  let user;
+  let isNewUser = false;
+  try {
+    const credential = await createUserWithEmailAndPassword(auth, text(email), password);
+    user = credential.user;
+    isNewUser = true;
+  } catch (error) {
+    if (error?.code !== 'auth/email-already-in-use') throw error;
+    const credential = await signInWithEmailAndPassword(auth, text(email), password);
+    user = credential.user;
+  }
+  return saveInitialRequest({ user, gymId, catalog, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: isNewUser });
 }
 
 export async function registerClientWithGoogle({ gymId = catalogGymId(), firstName, lastName, phone, birthDate, turnIds, consented }) {
   if (!gymId) throw new Error('Falta identificar el gimnasio en el enlace del catálogo.');
   const catalog = await loadPublicCatalog(gymId);
-  assertClientRegistrationEnabled(catalog);
   const { auth } = await getClientServices();
   const credential = await signInWithPopup(auth, googleProvider());
   return saveInitialRequest({ user: credential.user, gymId, catalog, firstName, lastName, phone, birthDate, turnIds, consented, removeNewUserOnFailure: getAdditionalUserInfo(credential)?.isNewUser === true });
