@@ -183,3 +183,124 @@
   .poll-schedule-picker{min-width:100%}
   .poll-option-row .button{width:100%}
 }
+
+
+/* =========================================================
+   GimAPP · identidad visual aprobada
+   Bordes definidos, contraste de superficies y verde/menta.
+   Solo estilos: no altera estructura, navegación ni funciones.
+   ========================================================= */
+:root{
+  --ink:#18352a;
+  --muted:#526b5f;
+  --line:#9fb8aa;
+  --green:#167a55;
+  --green-dark:#104d37;
+  --mint:#d9eee2;
+  --paper:#ffffff;
+  --bg:#eaf3ed;
+  --amber:#e8b44d;
+  --red:#bd594d;
+  --shadow:0 5px 16px #173d2b18;
+}
+body{background:var(--bg);color:var(--ink)}
+.sidebar{
+  background:#174b38;
+  border-right:2px solid #0e3829;
+  box-shadow:3px 0 0 #c0d6c8;
+}
+.sidebar .brand{color:#fff}
+.sidebar .brand small{color:#d0e4d7}
+.sidebar nav{gap:7px}
+.sidebar .nav-item{
+  color:#d6e8dc;
+  border:1px solid transparent;
+  background:transparent;
+}
+.sidebar .nav-item:hover{
+  background:#286449;
+  border-color:#5e9276;
+  color:#fff;
+}
+.sidebar .nav-item.active{
+  background:#d5eddf;
+  color:#104d37;
+  border:1px solid #8ab69a;
+  box-shadow:inset 4px 0 0 #167a55;
+}
+.sidebar .badge{background:#ffebc5;color:#80531b}
+.sidebar .gym-chip{border-top:1px solid #6d967d;color:#fff}
+.sidebar .gym-chip small{color:#d0e4d7}
+.sidebar .avatar{background:#d5eddf;color:#104d37;border:1px solid #8ab69a}
+.sidebar .side-link{color:#d0e4d7}
+.topbar{
+  background:#d3e3da;
+  border-bottom:2px solid #9fb8aa;
+  color:#18352a;
+}
+.topbar .eyebrow{color:#456457}
+.topbar .icon-button{color:#24533e}
+.demo-pill{background:#fff0cf;color:#80531b;border:1px solid #e8c982}
+.page-content{background:transparent}
+.card,.admin-card,.login-card{
+  background:#fff;
+  border:1.5px solid #a5bcae;
+  box-shadow:0 4px 14px #173d2b12;
+}
+.card{border-radius:14px}
+.button{
+  border:1.5px solid #9fb8aa;
+  background:#fff;
+  color:#18352a;
+}
+.button.primary{
+  background:#167a55;
+  border-color:#0e5a3d;
+  box-shadow:0 2px 0 #0e5a3d;
+}
+.button.primary:hover{background:#104d37}
+.button.soft{background:#d9eee2;color:#104d37;border-color:#8fb9a0}
+.search,.select,.field input,.field select,.field textarea,.login-card input{
+  background:#fff;
+  border:1.5px solid #9fb8aa;
+  color:#18352a;
+}
+.field input:focus,.field select:focus,.field textarea:focus,.login-card input:focus{
+  outline:2px solid #75a98a;
+  outline-offset:1px;
+}
+.calendar-grid{border-color:#9fb8aa}
+.calendar-dayname{color:#526b5f}
+.calendar-cell{
+  border-color:#a5bcae;
+  background:#fff;
+}
+.calendar-cell:hover{background:#e7f3eb}
+.calendar-cell.outside{background:#e1ebe4;color:#687e72}
+.calendar-cell.today .day-number{background:#104d37;color:#fff}
+.turn-chip{background:#d9eee2;color:#104d37;border:1px solid #a0c6ad}
+.turn-chip.vacancy{background:#ffefcf;color:#80531b;border:1px solid #e5c47e}
+.table-wrap{border:1px solid #a5bcae;border-radius:10px}
+.data-table th{background:#e2eee6;color:#3e5f4d;border-bottom:1.5px solid #a5bcae}
+.data-table td{border-bottom:1px solid #c7d8cd}
+.status{background:#d9eee2;color:#15583d;border:1px solid #a0c6ad}
+.status.pending{background:#ffefcf;color:#80531b;border-color:#e5c47e}
+.status.off{background:#e8eeea;color:#4e6257;border-color:#b8c8bd}
+.status.absent{background:#fbe4df;color:#8d3f35;border-color:#dfaaa0}
+.week-row,.schedule-editor-row,.roster-row{border-color:#c0d2c6}
+.turn-day{border:1.5px solid #9fb8aa}
+.turn-day-button{background:#fff;border-bottom:1px solid #c0d2c6}
+.turn-day-button:hover{background:#e7f3eb}
+.roster{background:#f0f6f1;border-top:1.5px solid #9fb8aa}
+.schedule-day-group{border:1.5px solid #9fb8aa;background:#fff}
+.schedule-day-group>summary{background:#e1eee5;border-bottom:1px solid #a5bcae;color:#18352a}
+.schedule-day-content{border-top:1px solid #a5bcae}
+.schedule-add-day{background:#d9eee2;border:1px solid #8fb9a0;color:#104d37}
+.range{background:#e2eee6;border:1px solid #b2c9ba;color:#254c37}
+.notice{background:#fff2d7;border:1.5px solid #e2c17a;color:#75551b}
+.modal,.gimapp-help-dialog{border:1.5px solid #9fb8aa}
+.close{background:#e2eee6;border:1px solid #b2c9ba;color:#18352a}
+.login-page{background:linear-gradient(135deg,#dcece2,#edf5ef 55%,#d1e5d8)}
+.login-card{border-radius:20px}
+.admin-notice{background:#e4efe7;border:1.5px solid #a5bcae;color:#385b47}
+.text-link,.data-table a{color:#126044}
