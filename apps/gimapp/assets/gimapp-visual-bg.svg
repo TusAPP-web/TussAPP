@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000">
+<defs>
+ <linearGradient id="ribbon" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#8a49e8"/><stop offset=".28" stop-color="#27c68a"/><stop offset=".58" stop-color="#e8b34b"/><stop offset=".82" stop-color="#e77a75"/><stop offset="1" stop-color="#8a49e8"/></linearGradient>
+ <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f4fff9"/><stop offset=".12" stop-color="#8ca99b"/><stop offset=".27" stop-color="#f5fff9"/><stop offset=".45" stop-color="#526c60"/><stop offset=".65" stop-color="#d6e6dd"/><stop offset=".82" stop-color="#4b6559"/><stop offset="1" stop-color="#e8f4ed"/></linearGradient>
+ <linearGradient id="plate" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#061e16"/><stop offset=".12" stop-color="#174c35"/><stop offset=".25" stop-color="#4c8b68"/><stop offset=".39" stop-color="#0b3927"/><stop offset=".55" stop-color="#225f41"/><stop offset=".72" stop-color="#0a2e20"/><stop offset=".88" stop-color="#43815c"/><stop offset="1" stop-color="#061c14"/></linearGradient>
+ <linearGradient id="plateFace" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#4f946e"/><stop offset=".18" stop-color="#0d3d29"/><stop offset=".48" stop-color="#286847"/><stop offset=".72" stop-color="#0b2e20"/><stop offset="1" stop-color="#071c14"/></linearGradient>
+ <radialGradient id="shine"><stop stop-color="#ffffff" stop-opacity=".7"/><stop offset=".3" stop-color="#d9f5e5" stop-opacity=".18"/><stop offset="1" stop-color="#d9f5e5" stop-opacity="0"/></radialGradient>
+ <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="20"/></filter>
+</defs>
+<!-- light mint atmosphere and flowing graphic accents -->
+<path d="M0 700C300 530 500 680 760 430S1190 100 1600 230" fill="none" stroke="#6cc9a1" stroke-width="90" opacity=".12"/>
+<path d="M-50 760C300 560 520 730 820 455S1260 125 1650 245" fill="none" stroke="url(#ribbon)" stroke-width="27" stroke-linecap="round" opacity=".68"/>
+<path d="M-30 815C300 635 540 780 840 520S1280 200 1640 315" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" opacity=".6"/>
+<path d="M150 930C460 760 650 870 980 590S1330 310 1600 400" fill="none" stroke="#8a49e8" stroke-width="14" stroke-linecap="round" opacity=".34"/>
+<path d="M760 980C1000 760 1210 740 1610 600" fill="none" stroke="#e8b34b" stroke-width="18" stroke-linecap="round" opacity=".48"/>
+<!-- realistic metallic dumbbell, angled, with cast shadow -->
+<g transform="translate(1170 235) rotate(-24)">
+ <ellipse cx="40" cy="190" rx="500" ry="115" fill="#123c2b" opacity=".28" filter="url(#shadow)"/>
+ <!-- chrome handle -->
+ <rect x="-250" y="128" width="640" height="82" rx="40" fill="url(#steel)" stroke="#263e32" stroke-width="8"/>
+ <rect x="-210" y="145" width="560" height="12" rx="6" fill="#ffffff" opacity=".75"/>
+ <g stroke="#203d2d" stroke-width="8">
+  <!-- left inner collars -->
+  <rect x="-260" y="92" width="70" height="155" rx="20" fill="url(#plate)"/>
+  <rect x="-310" y="72" width="68" height="195" rx="18" fill="url(#plateFace)"/>
+  <!-- large left weight plates -->
+  <rect x="-385" y="45" width="100" height="250" rx="28" fill="url(#plate)"/>
+  <rect x="-450" y="25" width="90" height="290" rx="27" fill="url(#plateFace)"/>
+  <rect x="-515" y="55" width="82" height="230" rx="24" fill="url(#plate)"/>
+  <!-- right inner collars -->
+  <rect x="320" y="92" width="70" height="155" rx="20" fill="url(#plate)"/>
+  <rect x="375" y="72" width="68" height="195" rx="18" fill="url(#plateFace)"/>
+  <!-- right large weight plates -->
+  <rect x="420" y="45" width="100" height="250" rx="28" fill="url(#plate)"/>
+  <rect x="485" y="25" width="90" height="290" rx="27" fill="url(#plateFace)"/>
+  <rect x="550" y="55" width="82" height="230" rx="24" fill="url(#plate)"/>
+ </g>
+ <!-- edge reflections, grooves and plate face detail -->
+ <g fill="none" stroke-linecap="round">
+  <path d="M-440 58v224M-373 58v224M-300 88v164M-245 98v143" stroke="#a8d2b8" stroke-width="8" opacity=".65"/>
+  <path d="M-425 74v188M-355 58v224M-286 88v164" stroke="#061d14" stroke-width="5" opacity=".8"/>
+  <path d="M-505 82v178M-460 48v242" stroke="#c1e6ce" stroke-width="5" opacity=".4"/>
+  <path d="M450 58v224M515 58v224M580 70v190" stroke="#a8d2b8" stroke-width="8" opacity=".65"/>
+  <path d="M470 58v224M535 58v224M600 70v190" stroke="#061d14" stroke-width="5" opacity=".8"/>
+  <path d="M-200 168h500" stroke="#ffffff" stroke-width="6" opacity=".28"/>
+  <path d="M-200 195h500" stroke="#20382b" stroke-width="7" opacity=".35"/>
+ </g>
+ <ellipse cx="70" cy="170" rx="420" ry="240" fill="url(#shine)" opacity=".4"/>
+</g>
+<!-- small color sparks -->
+<g fill="url(#ribbon)" opacity=".55"><circle cx="1010" cy="650" r="20"/><circle cx="1380" cy="710" r="12"/><circle cx="900" cy="260" r="9"/><circle cx="1510" cy="520" r="16"/></g>
+</svg>
