@@ -136,7 +136,7 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
   const existingClient = existingClientSnapshot.exists() ? existingClientSnapshot.data() : null;
   const existingAssignedTurnIds = Array.isArray(existingClient?.assignedTurnIds) ? existingClient.assignedTurnIds : [];
   const requestedTurnIds = Array.isArray(request.requestedTurnIds) ? [...new Set(request.requestedTurnIds)] : [];
-  if (!requestedTurnIds.length) throw new Error('La solicitud no contiene horarios para aprobar.');
+  // Una solicitud sin turno también puede aprobarse como alta; el cliente podrá pedir horarios después.
   const finalAssignedTurnIds = [...new Set([
     ...existingAssignedTurnIds,
     ...requestedTurnIds,
