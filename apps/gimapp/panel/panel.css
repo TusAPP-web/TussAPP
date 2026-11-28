@@ -200,3 +200,44 @@
 /* Ajuste puntual solicitado: alinear Calendario con la fila del mes en móvil */
 @media(max-width:650px){.calendar-card .card-head h2{transform:translateY(36px)!important}}
 
+
+
+/* Pulido visual: volumen de controles y delimitacion de campos */
+.button{
+  border:1.5px solid #9eb5a5;
+  background:linear-gradient(180deg,#ffffff 0%,#f1f7f2 100%);
+  box-shadow:0 3px 0 #c4d2c7,0 5px 11px #1b422b16,inset 0 1px 0 #ffffff;
+}
+.button.primary{
+  border-color:#0d6345;
+  background:linear-gradient(180deg,#2b956c 0%,#197a58 58%,#126246 100%);
+  box-shadow:0 3px 0 #0b4f36,0 6px 13px #0c5c3b35,inset 0 1px 0 #76c7a0;
+}
+.button.soft{
+  border-color:#a1c5ae;
+  background:linear-gradient(180deg,#f5fff8 0%,#dcefe2 100%);
+  box-shadow:0 3px 0 #bdd3c3,0 5px 10px #1b422b12,inset 0 1px 0 #ffffff;
+}
+.button:hover{transform:translateY(-1px);box-shadow:0 4px 0 #c4d2c7,0 8px 15px #1b422b1b,inset 0 1px 0 #ffffff}
+.button.primary:hover{background:linear-gradient(180deg,#258b63 0%,#126246 100%);box-shadow:0 4px 0 #0b4f36,0 8px 16px #0c5c3b3b,inset 0 1px 0 #76c7a0}
+.button:active{transform:translateY(2px);box-shadow:0 1px 0 #c4d2c7,0 2px 5px #1b422b12,inset 0 2px 4px #173d2b16}
+.button.primary:active{box-shadow:0 1px 0 #0b4f36,0 2px 5px #0c5c3b24,inset 0 2px 5px #063d2426}
+.button:focus-visible,.nav-item:focus-visible,.field input:focus-visible,.field select:focus-visible,.field textarea:focus-visible,.search:focus-visible,.select:focus-visible{
+  outline:3px solid #4caa7b;outline-offset:2px
+}
+.card{
+  border:1.5px solid #aebfb2;
+  box-shadow:0 6px 18px #173d2b14,inset 0 1px 0 #ffffff;
+}
+.field input,.field select,.field textarea,.login-card input,.search,.select{
+  border:1.5px solid #9fb3a4;
+  background:linear-gradient(180deg,#ffffff 0%,#fbfefc 100%);
+  box-shadow:inset 0 1px 3px #173d2b12,0 1px 0 #ffffff;
+}
+.field input:focus,.field select:focus,.field textarea:focus,.login-card input:focus,.search:focus,.select:focus{
+  border-color:#34865f;box-shadow:inset 0 1px 3px #173d2b10,0 0 0 3px #34865f20
+}
+.calendar-grid{border-top:1.5px solid #9fb6a5;border-left:1.5px solid #9fb6a5;border-radius:10px;overflow:hidden}
+.calendar-cell{border-right:1.5px solid #9fb6a5;border-bottom:1.5px solid #9fb6a5}
+.calendar-dayname{color:#41584a}
+.nav-item.active{box-shadow:inset 3px 0 0 #197a58;border:1px solid #b7d3c0}
