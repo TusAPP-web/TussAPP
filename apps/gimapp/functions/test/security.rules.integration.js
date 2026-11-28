@@ -144,6 +144,18 @@ const { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, Times
     )));
     await assertFails(getDoc(doc(scheduleOnlyDb, 'gyms/gym-gold/weeklySchedule/entry-a')));
     await assertFails(getDoc(doc(scheduleOnlyDb, 'gyms/gym-gold/exceptions/exception-a')));
+    await assertFails(setDoc(doc(ownerDb, 'gyms/gym-rules/attendance/free-plan'), {
+      trainerUid: 'owner-a', clientUid: 'client-a', turnId: 'turn-free',
+      date: '2026-11-15', status: 'present',
+    }));
+    await assertSucceeds(setDoc(doc(proOwnerDb, 'gyms/gym-pro/attendance/pro-plan'), {
+      trainerUid: 'owner-pro', clientUid: 'client-pro', turnId: 'turn-pro',
+      date: '2026-11-15', status: 'present',
+    }));
+    await assertFails(setDoc(doc(expiredOwnerDb, 'gyms/gym-expired/attendance/expired-plan'), {
+      trainerUid: 'owner-expired', clientUid: 'client-expired', turnId: 'turn-expired',
+      date: '2026-11-15', status: 'present',
+    }));
     await assertSucceeds(setDoc(doc(goldStaffDb, 'gyms/gym-gold/attendance/allowed'), {
       trainerUid: 'staff-gold', clientUid: 'client-gold', turnId: 'turn-allowed',
       date: '2026-11-15', status: 'present',
