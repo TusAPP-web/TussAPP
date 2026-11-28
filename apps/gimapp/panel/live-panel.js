@@ -129,7 +129,7 @@ function settingsPage() {
       <div class="section-label">Publicación del catálogo</div>
       <label class="field">Nombre público<input id="catalog-name" value="${esc(state.catalog.gymName || state.gym.name)}"></label>
       <label class="consent"><input id="catalog-published" type="checkbox" ${state.catalog.published ? 'checked' : ''}><span>Publicar estos horarios para clientes.</span></label>
-      <label class="consent"><input id="catalog-test-registration" type="checkbox" ${state.catalog.clientRegistrationEnabled === true && state.catalog.clientRegistrationMode === 'test' ? 'checked' : ''}><span><b>Habilitar altas de clientes para prueba</b><small>Solo para este gimnasio. Usá datos ficticios; no ingreses datos personales reales.</small></span></label>
+      <p class="small muted">En desarrollo, cualquier catálogo publicado puede recibir solicitudes de alta. Usá datos ficticios durante las pruebas.</p>
       <button class="button primary" data-action="save-schedule">Guardar horarios y publicar configuración</button>
       <p class="small muted">Compartí el catálogo público exclusivo de este gimnasio.</p>
       <button class="button soft" type="button" data-action="copy-catalog-link">Copiar enlace del catálogo</button>
@@ -255,7 +255,7 @@ document.addEventListener('click', async event => {
     const saveButton = button;
     saveButton.disabled = true;
     try {
-      await saveGymSchedule({ gymId: membership.gymId, turns, allowScheduleOverlaps: allowOverlaps, gymName: document.querySelector('#catalog-name').value, published: document.querySelector('#catalog-published').checked, clientRegistrationEnabled: document.querySelector('#catalog-test-registration').checked });
+      await saveGymSchedule({ gymId: membership.gymId, turns, allowScheduleOverlaps: allowOverlaps, gymName: document.querySelector('#catalog-name').value, published: document.querySelector('#catalog-published').checked, clientRegistrationEnabled: true });
       toast('Horarios y catálogo publicados.');
       await render();
     } catch (error) {
