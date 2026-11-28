@@ -156,7 +156,7 @@ host.addEventListener('click',async event=>{
   const poll=clientSession?.polls?.find(item=>item.id===pollId);
   const selected=clientSession.pollSelections?.[pollId]||poll?.vote?.optionIds||[];
   if(!selected.length){alert('Seleccioná al menos una opción.');return;}
-  if(clientSession.pollConsents?.[pollId]!==true&&poll?.vote?.consentGiven!==true){alert('Antes de votar, aceptá el uso de tu elección indicado en la encuesta.');return;}
+  if(host.querySelector(`[data-poll-consent][data-poll-id="${pollId}"]`)?.checked!==true){alert('Antes de votar, aceptá el uso de tu elección indicado en la encuesta.');return;}
   button.disabled=true;
   try{
    await submitSchedulePollVote({gymId:publicCatalog.gymId,user:clientSession.user,pollId,optionIds:selected,consented:true});
