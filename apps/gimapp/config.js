@@ -17,8 +17,8 @@ export const APP_CONFIG = Object.freeze({
   backend: 'firebase',
   firebase: FIREBASE_WEB_CONFIG,
   firebaseConfigured,
-  // Se activan al publicar reglas verificadas y la política definitiva.
+  // Desarrollo: permitir probar el flujo completo de gimnasios y clientes.
   ownerRegistrationEnabled: true,
-  clientRegistrationEnabled: false,
-  privacyPolicyVersion: '',
+  clientRegistrationEnabled: true,
+  privacyPolicyVersion: 'test-only-v1',
 });
