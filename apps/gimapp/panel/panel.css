@@ -167,3 +167,19 @@
   .schedule-day-rows .schedule-editor-row .field input,
   .schedule-day-rows .schedule-editor-row .field select{min-width:0;padding:10px 8px;font-size:12px}
 }
+
+
+/* GimAPP · respuestas de encuesta como programación de horarios */
+.schedule-collapse-actions{display:flex;gap:8px;align-items:center}
+.poll-option-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:14px 0 18px}
+.poll-schedule-picker{flex:1;min-width:min(320px,100%);margin:0}
+.poll-schedule-picker select{width:100%}
+.poll-option-row{background:#fbfcfb}
+.poll-option-row .field{min-width:0}
+.poll-option-row .field input,.poll-option-row .field select{min-width:0}
+@media(max-width:650px){
+  .schedule-collapse-actions{gap:5px}
+  .poll-option-actions{align-items:stretch}
+  .poll-schedule-picker{min-width:100%}
+  .poll-option-row .button{width:100%}
+}
