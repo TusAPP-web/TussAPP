@@ -188,17 +188,15 @@ host.addEventListener('change',event=>{
   return;
  }
  const pollInput=event.target.closest('[data-poll-option]');
- if(!pollInput||!clientSession||!pollInput.checked)return;
+ if(!pollInput||!clientSession)return;
  const pollId=pollInput.dataset.pollId;
  const poll=clientSession.polls?.find(item=>item.id===pollId);
  if(!poll)return;
  const previous=clientSession.pollSelections?.[pollId]||poll.vote?.optionIds||[];
- const next=poll.allowMultiple
-  ? [...new Set([...previous,pollInput.value])]
-  : [pollInput.value];
  if(poll.allowMultiple){
-  if(!previous.includes(pollInput.value))clientSession.pollSelections={...clientSession.pollSelections,[pollId]:next};
- }else clientSession.pollSelections={...clientSession.pollSelections,[pollId]:next};
+  const next=pollInput.checked?[...new Set([...previous,pollInput.value])]:previous.filter(value=>value!==pollInput.value);
+  clientSession.pollSelections={...clientSession.pollSelections,[pollId]:next};
+ }else if(pollInput.checked)clientSession.pollSelections={...clientSession.pollSelections,[pollId]:[pollInput.value]};
 });
 privacy.querySelector('#privacy-accept').addEventListener('change',e=>privacy.querySelector('#privacy-confirm').disabled=!e.target.checked);
 privacy.querySelector('#privacy-confirm').addEventListener('click',()=>{privacyAccepted=true;privacy.close();const state=host.querySelector('#privacy-state');if(state)state.textContent=publicCatalog?.clientRegistrationMode==='test'?'Aviso de prueba aceptado.':'Consentimiento aceptado para este formulario.';});
