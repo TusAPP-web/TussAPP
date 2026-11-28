@@ -190,4 +190,9 @@
 .page-content{padding:8px 21px 60px!important}
 .home-page-heading{justify-content:center!important;text-align:center!important;margin:0 0 12px!important}
 .home-page-heading h1{margin:0!important}
-@media(max-width:650px){.topbar{height:0!important;padding:0!important}.mobile-menu-toggle{position:fixed!important;top:8px;left:70px;z-index:30;box-shadow:0 2px 8px #26392e18}.page-content{padding:5px 5px 40px!important}.home-page-heading{margin-bottom:8px!important}}
+@media(max-width:650px){.topbar{height:0!important;padding:0!important}.mobile-menu-toggle{position:fixed!important;top:62px;left:8px;z-index:21;box-shadow:0 2px 8px #26392e18}
+  body.mobile-menu-open .mobile-menu-toggle{z-index:18!important}
+  .page-heading{justify-content:center!important;text-align:center!important;padding-left:46px!important}
+  .page-heading h1{margin-left:auto!important;margin-right:auto!important}
+  .page-heading p{text-align:center!important}
+  .page-heading .button{flex:none}.page-content{padding:5px 5px 40px!important}.home-page-heading{margin-bottom:8px!important}}
