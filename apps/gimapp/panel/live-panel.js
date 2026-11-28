@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getGymWorkspace, getPendingRequests, getPlanRequests, listTeam, rejectRequest, requestPlanChange, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember } from './data.js?v=20261115-team-6';
+import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getGymWorkspace, getPendingRequests, getPlanRequests, listTeam, rejectRequest, requestPlanChange, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember } from './data.js?v=20261128-calendar-clients-1';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#main-nav');
@@ -379,6 +379,7 @@ document.addEventListener('click', async event => {
   if (action === 'invite-client') {
     if (!hasPaidPlan(state.gym)) { showBenefitModal('pro', 'Invitar clientes'); return; }
     if (!can('manageClients')) { toast('Tu cuenta no tiene permiso para invitar clientes.'); return; }
+    if (modal.open) modal.close();
     const catalogUrl = new URL('../catalogo/index.html', window.location.href);
     catalogUrl.searchParams.set('gym', membership.gymId);
     const link = catalogUrl.toString();
