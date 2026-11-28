@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, createTeamInvitation, deactivateTeamMember, getCashEntries, getGymWorkspace, getPendingRequests, getPlanRequests, listTeam, rejectRequest, requestPlanChange, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember } from './data.js?v=20261115-team-6';
+import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getGymWorkspace, getPendingRequests, getPlanRequests, listTeam, rejectRequest, requestPlanChange, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember } from './data.js?v=20261115-team-6';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#main-nav');
@@ -107,11 +107,17 @@ function requestsPage() { return `${heading('Solicitudes', 'Revisá los datos y 
 function clientsPage() { return `${heading('Clientes', 'Clientes registrados y turnos asignados.')}<section class="card">${state.clients.length ? table(state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td><td>${esc(client.status === 'registered' ? 'Registrado, sin turnos' : client.status || '—')}</td><td>${esc((client.assignedTurnIds || []).map(id => { const t = state.catalog.turns.find(x => x.id === id); return t ? `${t.day} ${t.start} · ${t.discipline}` : id; }).join(', ') || 'Sin turnos')}</td></tr>`).join(''), ['ID', 'Nombre y apellido', 'Estado', 'Turnos asignados']) : '<div class="empty"><strong>Aún no hay clientes registrados</strong>Las nuevas cuentas aparecerán aquí automáticamente.</div>'}</section>`; }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return visibleTurns().filter(turn => turn.day === day); }
 function datePage() {
+  if (!hasPaidPlan(state.gym)) {
+    return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'Gestión de turnos y asistencia incluida en Pro y Gold.', '<button class="button" data-page="inicio">← Volver</button>')}
+      <section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">Para pasar asistencia y administrar clientes desde el calendario, necesitás tener activo GimAPP Pro o Gold.</p><button class="button primary" data-page="planes">Conocer planes</button></section>`;
+  }
   const turns = turnsForDate(selectedDate);
-  return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), can('takeAttendance') ? 'Abrí un turno para pasar asistencia.' : 'Horarios asignados a tu cuenta.', '<button class="button" data-page="inicio">← Volver</button>')}
+  return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), can('takeAttendance') ? 'Abrí un turno para pasar asistencia o agregar clientes.' : 'Horarios asignados a tu cuenta.', '<button class="button" data-page="inicio">← Volver</button>')}
     <section class="card">${turns.length ? turns.map(turn => {
       const clients = state.clients.filter(client => (client.assignedTurnIds || []).includes(turn.id));
-      return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, Number(turn.capacity) - clients.length)} vacantes</span></div><div class="roster">${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span>${can('takeAttendance') ? `<button class="button small" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button>` : '<span class="small muted">Solo consulta</span>'}</div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}</div></div>`;
+      const canAssign = can('manageClients');
+      return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, Number(turn.capacity) - clients.length)} vacantes</span></div><div class="roster">${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span>${can('takeAttendance') ? `<button class="button small" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button>` : '<span class="small muted">Solo consulta</span>'}</div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}
+      ${canAssign ? `<div class="modal-actions"><button class="button" data-action="open-assign-client" data-turn="${esc(turn.id)}">＋ Agregar cliente</button><button class="button" data-action="invite-client" data-turn="${esc(turn.id)}">Invitar cliente nuevo</button></div>` : ''}</div></div>`;
     }).join('') : '<div class="empty"><strong>No hay turnos asignados para este día</strong>Consultá con el dueño del gimnasio.</div>'}</section>`;
 }
 function cashPage() { if (!can('manageCash')) return `${heading('Caja monetaria', 'Tu cuenta no tiene permiso para consultar la Caja.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`; if (!hasPaidPlan(state.gym)) return `${heading('Caja monetaria', 'Una herramienta incluida en los planes Pro y Gold.')}<section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Beneficio de la versión Pro</h2><p class="muted">La Caja y sus movimientos se conservan, pero para consultar o registrar movimientos necesitás tener activo GimAPP Pro o Gold.</p><button class="button primary" data-action="show-benefit" data-plan="pro" data-feature="Caja monetaria">Conocer el beneficio Pro</button></section>`; const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
@@ -348,8 +354,40 @@ document.addEventListener('click', async event => {
       toast(error?.message || 'No se pudo enviar la solicitud.');
     }
   }
+  if (action === 'attendance' && !hasPaidPlan(state.gym)) { showBenefitModal('pro', 'Gestión de turnos y asistencia'); return; }
   if (action === 'attendance' && !can('takeAttendance')) { toast('Tu cuenta no tiene permiso para registrar asistencia.'); return; }
   if (action === 'attendance') { await saveAttendance({ gymId: membership.gymId, trainerUid: user.uid, clientUid: button.dataset.client, turnId: button.dataset.turn, date: dateKey(selectedDate), status: button.dataset.status }); toast('Asistencia guardada.'); }
+  if (action === 'open-assign-client') {
+    if (!hasPaidPlan(state.gym)) { showBenefitModal('pro', 'Agregar clientes a turnos'); return; }
+    if (!can('manageClients')) { toast('Tu cuenta no tiene permiso para asignar clientes.'); return; }
+    const turnId = button.dataset.turn;
+    const turn = state.catalog.turns.find(item => item.id === turnId);
+    const available = state.clients.filter(client => !(client.assignedTurnIds || []).includes(turnId));
+    const options = available.map(client => `<option value="${esc(client.clientUid || client.id)}">${esc(`${client.firstName} ${client.lastName}`)} · ${esc(client.displayId || client.id)}</option>`).join('');
+    openModal('Agregar cliente al turno', `<p class="muted">${esc(turn?.discipline || 'Turno')} · ${esc(turn?.start || '')}–${esc(turn?.end || '')}</p>${available.length ? `<label class="field">Cliente<select class="select" id="assign-client-select" required>${options}</select></label>` : '<p>No hay clientes registrados disponibles para agregar a este turno.</p>'}`, `<button class="button" data-close>Cancelar</button>${available.length ? `<button class="button primary" data-action="assign-client-save" data-turn="${esc(turnId)}">Agregar al turno</button>` : `<button class="button primary" data-action="invite-client" data-turn="${esc(turnId)}">Invitar cliente nuevo</button>`}`);
+  }
+  if (action === 'assign-client-save') {
+    if (!hasPaidPlan(state.gym)) { showBenefitModal('pro', 'Agregar clientes a turnos'); return; }
+    try {
+      const clientUid = document.querySelector('#assign-client-select')?.value;
+      if (!clientUid) { toast('Seleccioná un cliente.'); return; }
+      button.disabled = true;
+      await assignClientToTurn({ gymId: membership.gymId, clientUid, turnId: button.dataset.turn });
+      modal.close(); toast('Cliente agregado al turno.'); await render();
+    } catch (error) { toast(error?.message || 'No se pudo agregar el cliente.'); button.disabled = false; }
+  }
+  if (action === 'invite-client') {
+    if (!hasPaidPlan(state.gym)) { showBenefitModal('pro', 'Invitar clientes'); return; }
+    if (!can('manageClients')) { toast('Tu cuenta no tiene permiso para invitar clientes.'); return; }
+    const catalogUrl = new URL('../catalogo/index.html', window.location.href);
+    catalogUrl.searchParams.set('gym', membership.gymId);
+    const link = catalogUrl.toString();
+    openModal('Invitar cliente nuevo', `<p>Compartí este enlace con la persona. Desde el catálogo podrá crear su cuenta, leer y aceptar la información de privacidad y registrarse en el gimnasio.</p><label class="field">Enlace del catálogo<input id="client-invite-link" readonly value="${esc(link)}"></label><p class="small muted">Después de que complete el registro, actualizá la pantalla y agregalo a este turno.</p>`, `<button class="button" data-close>Cerrar</button><button class="button primary" data-action="copy-client-invite" data-link="${esc(link)}">Copiar enlace</button>`);
+  }
+  if (action === 'copy-client-invite') {
+    try { await navigator.clipboard.writeText(button.dataset.link); toast('Enlace del catálogo copiado.'); }
+    catch { document.querySelector('#client-invite-link')?.select(); toast('Seleccioná y copiá el enlace manualmente.'); }
+  }
   if (action === 'show-benefit') { showBenefitModal(button.dataset.plan || 'pro', button.dataset.feature || 'Esta herramienta'); return; }
   if (action === 'new-cash' && !hasPaidPlan(state.gym)) { showBenefitModal('pro', 'Caja monetaria'); return; }
   if (action === 'new-cash') openModal('Registrar movimiento', '<label class="field">Tipo<select id="cash-type" class="select"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></label><label class="field">Importe<input id="cash-amount" type="number" min="1"></label><label class="field">Categoría<input id="cash-category"></label><label class="field">Detalle<input id="cash-note"></label><label class="field">Fecha<input id="cash-date" type="date" value="' + dateKey(new Date()) + '"></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="save-cash">Guardar</button>');
