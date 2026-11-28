@@ -228,9 +228,10 @@ export async function getCurrentClientUser() {
   });
 }
 
-export async function submitSchedulePollVote({ gymId = catalogGymId(), user, pollId, optionIds }) {
+export async function submitSchedulePollVote({ gymId = catalogGymId(), user, pollId, optionIds, consented }) {
   if (!gymId || !user?.uid || !pollId) throw new Error('No se pudo identificar la cuenta, el gimnasio o la encuesta.');
   if (!Array.isArray(optionIds) || optionIds.length < 1 || new Set(optionIds).size !== optionIds.length) throw new Error('Seleccioná al menos una opción, sin repetir.');
+  if (consented !== true) throw new Error('Aceptá el uso de tu elección antes de votar.');
   const { db } = await getClientServices();
   const pollRef = doc(db, 'gyms', gymId, 'schedulePolls', pollId);
   const pollSnapshot = await getDoc(pollRef);
@@ -247,6 +248,8 @@ export async function submitSchedulePollVote({ gymId = catalogGymId(), user, pol
     optionIds: [...optionIds],
     createdAt: existing.exists() ? existing.data().createdAt : serverTimestamp(),
     updatedAt: serverTimestamp(),
+    consentGiven: true,
+    consentedAt: serverTimestamp(),
   });
   return { pollId };
 }
