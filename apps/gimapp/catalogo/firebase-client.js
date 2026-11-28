@@ -161,15 +161,20 @@ export async function loadClientPortalData({ gymId = catalogGymId(), user }) {
   const eligibleForPolls = request?.status === 'pending' || client?.status === 'active';
   let polls = [];
   if (eligibleForPolls) {
-    const pollSnapshots = await getDocs(collection(db, 'gyms', gymId, 'schedulePolls'));
-    const now = Date.now();
-    polls = await Promise.all(pollSnapshots.docs.map(async pollDoc => {
-      const poll = { id: pollDoc.id, ...pollDoc.data() };
-      if (poll.status !== 'open' || !poll.closesAt?.toDate || poll.closesAt.toDate().getTime() <= now) return null;
-      const voteSnapshot = await getDoc(doc(db, 'gyms', gymId, 'schedulePolls', poll.id, 'votes', user.uid));
-      return { ...poll, vote: voteSnapshot.exists() ? voteSnapshot.data() : null };
-    }));
-    polls = polls.filter(Boolean).sort((a, b) => (a.closesAt?.toMillis?.() || 0) - (b.closesAt?.toMillis?.() || 0));
+    try {
+      const pollSnapshots = await getDocs(collection(db, 'gyms', gymId, 'schedulePolls'));
+      const now = Date.now();
+      polls = await Promise.all(pollSnapshots.docs.map(async pollDoc => {
+        const poll = { id: pollDoc.id, ...pollDoc.data() };
+        if (poll.status !== 'open' || !poll.closesAt?.toDate || poll.closesAt.toDate().getTime() <= now) return null;
+        const voteSnapshot = await getDoc(doc(db, 'gyms', gymId, 'schedulePolls', poll.id, 'votes', user.uid));
+        return { ...poll, vote: voteSnapshot.exists() ? voteSnapshot.data() : null };
+      }));
+      polls = polls.filter(Boolean).sort((a, b) => (a.closesAt?.toMillis?.() || 0) - (b.closesAt?.toMillis?.() || 0));
+    } catch (error) {
+      if (error?.code !== 'permission-denied' && error?.code !== 'firestore/permission-denied') throw error;
+      polls = [];
+    }
   }
   return { request, client, polls };
 }
