@@ -87,9 +87,7 @@ service cloud.firestore {
         && request.resource.data.consentGiven == true
         && request.resource.data.consentedAt is timestamp
         && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp
-            && request.resource.data.consentGiven == true
-            && request.resource.data.consentedAt is timestamp;
+        && request.resource.data.updatedAt is timestamp;
     }
     function validClientTurnRequestUpdate(gymId) {
       return signedIn()
@@ -185,7 +183,9 @@ service cloud.firestore {
           && request.resource.data.closesAt > request.time
           && request.resource.data.status == 'open'
           && request.resource.data.createdBy == request.auth.uid
-          && request.resource.data.createdAt is timestamp;
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.consentGiven == true
+          && request.resource.data.consentedAt is timestamp;
         allow update: if administrator(gymId)
           && resource.data.status == 'open'
           && request.resource.data.status == 'closed'
