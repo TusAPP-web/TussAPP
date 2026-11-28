@@ -198,4 +198,4 @@
   .page-heading .button{flex:none}.page-content{padding:5px 5px 40px!important}.home-page-heading{margin-bottom:8px!important}}
 
 /* Ajuste puntual solicitado: alinear Calendario con la fila del mes en móvil */
-@media(max-width:650px){.home-calendar>.card-head h2{transform:translateY(60px)!important}}
+@media(max-width:650px){.calendar-card .card-head h2{transform:translateY(36px)!important}}
