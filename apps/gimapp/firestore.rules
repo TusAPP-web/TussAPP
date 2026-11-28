@@ -113,13 +113,13 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /attendance/{attendanceId} {
-        allow get, list: if clientIsSelf() || (hasPermission(gymId, 'takeAttendance') &&
+        allow get, list: if clientIsSelf() || (attendanceManager(gymId) &&
           (attendanceAdministrator(gymId) ||
             (resource.data.trainerUid == request.auth.uid && assignedToTurn(gymId, resource.data.turnId))));
-        allow create: if hasPermission(gymId, 'takeAttendance') &&
+        allow create: if attendanceManager(gymId) &&
           (attendanceAdministrator(gymId) ||
             (request.resource.data.trainerUid == request.auth.uid && assignedToTurn(gymId, request.resource.data.turnId)));
-        allow update: if hasPermission(gymId, 'takeAttendance') &&
+        allow update: if attendanceManager(gymId) &&
           (attendanceAdministrator(gymId) ||
             (resource.data.trainerUid == request.auth.uid &&
               request.resource.data.trainerUid == request.auth.uid &&
