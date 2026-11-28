@@ -86,7 +86,7 @@ function show(mode='login'){
   privacy.querySelector('#privacy-accept').checked=false;
   privacy.querySelector('#privacy-confirm').disabled=true;
   privacy.querySelector('h2').textContent='Aviso de desarrollo';
-  privacy.querySelector('.privacy-text').innerHTML='<p><b>GimAPP está en etapa de desarrollo y pruebas.</b></p><p>Este aviso no es una política legal definitiva ni una inscripción comercial.</p><p>Usá datos ficticios. Los datos ingresados se guardarán en Firebase y podrán ser consultados por el administrador del gimnasio identificado en este catálogo.</p><p>No ingreses datos de pago ni información sensible.</p>';
+  privacy.querySelector('.privacy-text').innerHTML='<p><b>GimAPP está en etapa de desarrollo y pruebas.</b></p><p>Este aviso no es una política legal definitiva ni una inscripción comercial.</p><p>Usá datos ficticios. Los datos ingresados se guardarán en Firebase y podrán ser consultados por el administrador del gimnasio identificado en este catálogo.</p><p>También registraremos tus preferencias y votos en encuestas de nuevos horarios para que el gimnasio evalúe la demanda. El administrador verá los resultados agrupados; otros clientes no podrán consultar tu voto individual.</p><p>No ingreses datos de pago ni información sensible.</p>';
   privacy.querySelector('.privacy-accept span').textContent='Acepto continuar con esta prueba y entiendo que no es una inscripción comercial.';
   privacy.querySelector('#privacy-confirm').textContent='Aceptar y continuar';
   privacy.showModal();
