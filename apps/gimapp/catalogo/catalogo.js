@@ -123,7 +123,7 @@ function portalContent(){
   return `<h3>Encuestas de nuevos horarios</h3><p class="muted">Tu voto es privado. El gimnasio verá el recuento general para evaluar la demanda.</p>${polls.map(poll=>{
    const selected=clientSession.pollSelections?.[poll.id]||poll.vote?.optionIds||[];
    const closeText=poll.closesAt?.toDate?poll.closesAt.toDate().toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}):'';
-   return `<section class="portal-day poll-vote-card"><h4>${escapeHtml(poll.title)}</h4><p class="small muted">Cierra: ${escapeHtml(closeText)} · ${poll.allowMultiple?'Podés elegir varias opciones':'Elegí una opción'}</p><fieldset class="schedule-options"><legend>Opciones</legend>${(poll.options||[]).map((option,index)=>`<label class="schedule-option"><input type="${poll.allowMultiple?'checkbox':'radio'}" name="poll-${escapeHtml(poll.id)}" data-poll-option data-poll-id="${escapeHtml(poll.id)}" value="${escapeHtml(option)}" ${selected.includes(option)?'checked':''}><span><strong>${escapeHtml(option)}</strong></span></label>`).join('')}</fieldset><button class="button primary" data-portal="vote-poll" data-poll-id="${escapeHtml(poll.id)}">${poll.vote?'Actualizar mi voto':'Enviar mi voto'}</button>${poll.vote?'<p class="small muted">Ya votaste. Podés modificar tu elección hasta el cierre.</p>':''}</section>`;
+   return `<section class="portal-day poll-vote-card"><h4>${escapeHtml(poll.title)}</h4><p class="small muted">Cierra: ${escapeHtml(closeText)} · ${poll.allowMultiple?'Podés elegir varias opciones':'Elegí una opción'}</p><fieldset class="schedule-options"><legend>Opciones</legend>${(poll.options||[]).map((option,index)=>`<label class="schedule-option"><input type="${poll.allowMultiple?'checkbox':'radio'}" name="poll-${escapeHtml(poll.id)}" data-poll-option data-poll-id="${escapeHtml(poll.id)}" value="${escapeHtml(option)}" ${selected.includes(option)?'checked':''}><span><strong>${escapeHtml(option)}</strong></span></label>`).join('')}</fieldset><label class="consent"><input type="checkbox" data-poll-consent data-poll-id="${escapeHtml(poll.id)}" ${clientSession.pollConsents?.[poll.id]||poll.vote?.consentGiven?'checked':''}><span>Consiento que mi elección se guarde vinculada a mi cuenta para poder cambiarla hasta el cierre. El administrador verá los resultados agrupados.</span></label><button class="button primary" data-portal="vote-poll" data-poll-id="${escapeHtml(poll.id)}">${poll.vote?'Actualizar mi voto':'Enviar mi voto'}</button>${poll.vote?'<p class="small muted">Ya votaste. Podés modificar tu elección hasta el cierre.</p>':''}</section>`;
   }).join('')}`;
  }
  if(portalTab==='solicitudes'){
@@ -156,9 +156,10 @@ host.addEventListener('click',async event=>{
   const poll=clientSession?.polls?.find(item=>item.id===pollId);
   const selected=clientSession.pollSelections?.[pollId]||poll?.vote?.optionIds||[];
   if(!selected.length){alert('Seleccioná al menos una opción.');return;}
+  if(clientSession.pollConsents?.[pollId]!==true&&poll?.vote?.consentGiven!==true){alert('Antes de votar, aceptá el uso de tu elección indicado en la encuesta.');return;}
   button.disabled=true;
   try{
-   await submitSchedulePollVote({gymId:publicCatalog.gymId,user:clientSession.user,pollId,optionIds:selected});
+   await submitSchedulePollVote({gymId:publicCatalog.gymId,user:clientSession.user,pollId,optionIds:selected,consented:true});
    const portalData=await loadClientPortalData({gymId:publicCatalog.gymId,user:clientSession.user});
    clientSession={...clientSession,...portalData,pollSelections:{...clientSession.pollSelections,[pollId]:selected}};
    paintPortal();
@@ -185,6 +186,11 @@ host.addEventListener('change',event=>{
  if(input&&clientSession){
   const selected=clientSession.selectedTurnIds||[];
   clientSession.selectedTurnIds=input.checked?[...new Set([...selected,input.value])]:selected.filter(id=>id!==input.value);
+  return;
+ }
+ const consentInput=event.target.closest('[data-poll-consent]');
+ if(consentInput&&clientSession){
+  clientSession.pollConsents={...clientSession.pollConsents,[consentInput.dataset.pollId]:consentInput.checked};
   return;
  }
  const pollInput=event.target.closest('[data-poll-option]');
