@@ -25,21 +25,25 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.status == 'pending'))
       );
     }
+    function validPollVoteData(gymId, pollId) {
+      let poll = get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data;
+      return poll.status == 'open'
+        && poll.closesAt is timestamp
+        && request.time < poll.closesAt
+        && poll.options is list
+        && request.resource.data.optionIds is list
+        && request.resource.data.optionIds.size() >= 1
+        && request.resource.data.optionIds.size() <= poll.options.size()
+        && request.resource.data.optionIds.toSet().size() == request.resource.data.optionIds.size()
+        && request.resource.data.optionIds.toSet().difference(poll.options.toSet()).size() == 0
+        && (poll.allowMultiple == true || request.resource.data.optionIds.size() == 1);
+    }
     function validPollVote(gymId, pollId, voteUid) {
       return signedIn()
         && voteUid == request.auth.uid
         && pollParticipant(gymId)
         && exists(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId))
-        && get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data.status == 'open'
-        && get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data.closesAt is timestamp
-        && request.time < get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data.closesAt
-        && get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data.options is list
-        && request.resource.data.optionIds is list
-        && request.resource.data.optionIds.size() >= 1
-        && request.resource.data.optionIds.size() <= get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data.options.size()
-        && request.resource.data.optionIds.toSet().size() == request.resource.data.optionIds.size()
-        && request.resource.data.optionIds.toSet().difference(get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data.options.toSet()).size() == 0
-        && (get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data.allowMultiple == true || request.resource.data.optionIds.size() == 1);
+        && validPollVoteData(gymId, pollId);
     }
     function publishedCatalog(gymId) {
       return exists(/databases/$(database)/documents/publicCatalog/$(gymId))
