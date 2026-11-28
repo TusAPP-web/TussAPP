@@ -203,7 +203,7 @@ export async function savePublicCatalog({ gymId, gymName, turns, published }) {
   const { db } = await getFirebaseServices();
   const publicTurns = (Array.isArray(turns) ? turns : []).map(turn => ({
     id: cleanText(turn.id), day: cleanText(turn.day), start: cleanText(turn.start), end: cleanText(turn.end),
-    discipline: cleanText(turn.discipline), capacity: Number(turn.capacity) || 0, enrolled: Number(turn.enrolled) || 0,
+    discipline: cleanText(turn.discipline), instructor: cleanText(turn.instructor) || '', capacity: Number(turn.capacity) || 0, enrolled: Number(turn.enrolled) || 0,
     waitlist: Boolean(turn.waitlist),
   }));
   await setDoc(doc(db, 'publicCatalog', gymId), { gymName: cleanText(gymName), turns: publicTurns, turnIds: publicTurns.map(turn => turn.id), published: Boolean(published), updatedAt: serverTimestamp() }, { merge: true });
