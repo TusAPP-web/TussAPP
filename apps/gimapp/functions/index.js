@@ -133,6 +133,67 @@ exports.enrollClientInTurn = onCall(options, async (request) => {
 });
 
 
+exports.assignClientToTurn = onCall(options, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Iniciá sesión.');
+  const gymId = required(request.data?.gymId, 'el gimnasio', 128);
+  const clientUid = required(request.data?.clientUid, 'el cliente', 128);
+  const turnId = required(request.data?.turnId, 'el turno', 128);
+  if (![gymId, clientUid, turnId].every(value => /^[A-Za-z0-9_-]+$/.test(value))) {
+    throw new HttpsError('invalid-argument', 'Identificador inválido.');
+  }
+  const uid = request.auth.uid;
+  const gymRef = db.doc('gyms/' + gymId);
+  const teamRef = db.doc('gyms/' + gymId + '/team/' + uid);
+  const clientRef = db.doc('gyms/' + gymId + '/clients/' + clientUid);
+  const catalogRef = db.doc('publicCatalog/' + gymId);
+  const enrollmentRef = db.doc('gyms/' + gymId + '/turnEnrollments/' + turnId);
+  const memberRef = enrollmentRef.collection('members').doc(clientUid);
+  const assignedQuery = db.collection('gyms/' + gymId + '/clients').where('assignedTurnIds', 'array-contains', turnId);
+  return db.runTransaction(async tx => {
+    const [gymSnap, teamSnap, clientSnap, catalogSnap, enrollmentSnap, memberSnap, assignedSnap] = await Promise.all([
+      tx.get(gymRef), tx.get(teamRef), tx.get(clientRef), tx.get(catalogRef),
+      tx.get(enrollmentRef), tx.get(memberRef), tx.get(assignedQuery),
+    ]);
+    if (!gymSnap.exists || !teamSnap.exists || teamSnap.data().active !== true) {
+      throw new HttpsError('permission-denied', 'No tenés acceso activo a este gimnasio.');
+    }
+    const gym = gymSnap.data(), team = teamSnap.data();
+    const expiry = gym.planExpiresAt;
+    const paid = ['pro', 'gold'].includes(gym.plan) && (!expiry || expiry.toMillis() > Date.now());
+    if (!paid) throw new HttpsError('failed-precondition', 'La asignación de clientes está disponible en Pro y Gold.');
+    const allowed = team.role === 'owner' ||
+      (!team.permissions && team.role === 'complete') ||
+      team.permissions?.manageClients === true;
+    if (!allowed) throw new HttpsError('permission-denied', 'Tu cuenta no tiene permiso para asignar clientes.');
+    if (!clientSnap.exists || clientSnap.data().status === 'inactive') {
+      throw new HttpsError('not-found', 'No se encontró un cliente activo.');
+    }
+    if (!catalogSnap.exists || catalogSnap.data().published !== true) {
+      throw new HttpsError('failed-precondition', 'El catálogo no está publicado.');
+    }
+    const turn = (gym.scheduleTurns || []).find(item => item.id === turnId);
+    if (!turn || !(catalogSnap.data().turns || []).some(item => item.id === turnId)) {
+      throw new HttpsError('not-found', 'El turno no está publicado.');
+    }
+    const currentIds = Array.isArray(clientSnap.data().assignedTurnIds) ? clientSnap.data().assignedTurnIds : [];
+    if (currentIds.includes(turnId) || memberSnap.exists) return { success: true, alreadyAssigned: true };
+    const capacity = Number(turn.capacity);
+    if (!Number.isInteger(capacity) || capacity < 1) throw new HttpsError('failed-precondition', 'El cupo del turno no es válido.');
+    const enrolled = Math.max(assignedSnap.size, Number(enrollmentSnap.data()?.enrolled) || 0);
+    if (enrolled >= capacity) throw new HttpsError('resource-exhausted', 'No quedan vacantes en este turno.');
+    const next = enrolled + 1;
+    tx.set(memberRef, { clientUid, turnId, status: 'active', enrolledAt: FieldValue.serverTimestamp() });
+    tx.set(enrollmentRef, { turnId, enrolled: next, capacity, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.update(clientRef, { assignedTurnIds: [...new Set([...currentIds, turnId])], status: 'active', updatedAt: FieldValue.serverTimestamp() });
+    tx.update(catalogRef, { turns: (catalogSnap.data().turns || []).map(item => item.id === turnId ? { ...item, enrolled: next } : item), updatedAt: FieldValue.serverTimestamp() });
+    tx.update(gymRef, { scheduleTurns: (gym.scheduleTurns || []).map(item => item.id === turnId ? { ...item, enrolled: next } : item), updatedAt: FieldValue.serverTimestamp() });
+    tx.set(db.doc('gyms/' + gymId + '/audit/client-assigned-' + clientUid + '-' + turnId), {
+      type: 'client-assigned-to-turn', clientUid, turnId, actorUid: uid, createdAt: FieldValue.serverTimestamp(),
+    });
+    return { success: true, assignedTurnIds: [...new Set([...currentIds, turnId])] };
+  });
+});
+
 exports.approveClientRequest = onCall(options, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Iniciá sesión.');
   const gymId = required(request.data?.gymId, 'el gimnasio', 128);
