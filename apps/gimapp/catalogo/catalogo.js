@@ -1,4 +1,4 @@
-import {loadPublicCatalog, registerClientWithPassword, signInClientWithPassword, loadClientPortalData, requestClientTurns, signOutClient, getCurrentClientUser} from './firebase-client.js';
+import {loadPublicCatalog, registerClientWithPassword, signInClientWithPassword, loadClientPortalData, requestClientTurns, signOutClient, getCurrentClientUser, submitSchedulePollVote} from './firebase-client.js';
 import {decorateHelp,showHelp} from '../panel/modulos/ayuda.js';
 
 const panel=document.querySelector('#catalog-login'),host=document.querySelector('#catalog-forms'),privacy=document.querySelector('#privacy-dialog');
@@ -117,6 +117,15 @@ function portalContent(){
   const assigned=new Set(client?.assignedTurnIds||[]);
   return `<h3>Horarios publicados</h3><p>Estos horarios pertenecen a <b>${escapeHtml(publicCatalog?.gymName||'este gimnasio')}</b>. La información se actualiza desde el catálogo publicado.</p>${weekdays.map(day=>{const dayTurns=turns.filter(turn=>turn.day===day);return dayTurns.length?`<section class="portal-day"><h4>${day}</h4>${dayTurns.map(turn=>{const vacant=Math.max(0,turn.capacity-turn.enrolled),isAssigned=assigned.has(turn.id),canRequest=active&&!isAssigned&&(vacant>0||turn.waitlist);return `<article class="portal-item"><div><b>${escapeHtml(turn.start)}–${escapeHtml(turn.end)} · ${escapeHtml(turn.discipline)}${turn.instructor?` · ${escapeHtml(turn.instructor)}`:''}</b><small>${isAssigned?'Turno asignado':vacant>0?`Hay ${vacant} vacante${vacant===1?'':'s'}`:turn.waitlist?'Completo · lista de espera abierta':'Sin vacantes publicadas'}</small></div>${canRequest?`<label class="portal-select"><input type="checkbox" data-request-turn value="${escapeHtml(turn.id)}" ${(clientSession.selectedTurnIds||[]).includes(turn.id)?'checked':''}> Solicitar</label>`:''}</article>`}).join('')}</section>`:''}).join('')||'<div class="empty">El gimnasio todavía no publicó horarios.</div>'}${active?'<button class="button primary" data-portal="submit-turn-request">Solicitar horarios seleccionados</button><p class="muted">La solicitud queda pendiente de aprobación del gimnasio.</p>':request?.status==='pending'?'<p class="notice">Tu solicitud está pendiente de revisión. Podrás solicitar otros horarios cuando el gimnasio la apruebe.</p>':''}`;
  }
+ if(portalTab==='encuestas'){
+  const polls=clientSession?.polls||[];
+  if(!polls.length)return '<h3>Encuestas de nuevos horarios</h3><div class="empty">No hay encuestas abiertas en este momento.</div>';
+  return `<h3>Encuestas de nuevos horarios</h3><p class="muted">Tu voto es privado. El gimnasio verá el recuento general para evaluar la demanda.</p>${polls.map(poll=>{
+   const selected=clientSession.pollSelections?.[poll.id]||poll.vote?.optionIds||[];
+   const closeText=poll.closesAt?.toDate?poll.closesAt.toDate().toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}):'';
+   return `<section class="portal-day poll-vote-card"><h4>${escapeHtml(poll.title)}</h4><p class="small muted">Cierra: ${escapeHtml(closeText)} · ${poll.allowMultiple?'Podés elegir varias opciones':'Elegí una opción'}</p><fieldset class="schedule-options"><legend>Opciones</legend>${(poll.options||[]).map((option,index)=>`<label class="schedule-option"><input type="${poll.allowMultiple?'checkbox':'radio'}" name="poll-${escapeHtml(poll.id)}" data-poll-option data-poll-id="${escapeHtml(poll.id)}" value="${escapeHtml(option)}" ${selected.includes(option)?'checked':''}><span><strong>${escapeHtml(option)}</strong></span></label>`).join('')}</fieldset><button class="button primary" data-portal="vote-poll" data-poll-id="${escapeHtml(poll.id)}">${poll.vote?'Actualizar mi voto':'Enviar mi voto'}</button>${poll.vote?'<p class="small muted">Ya votaste. Podés modificar tu elección hasta el cierre.</p>':''}</section>`;
+  }).join('')}`;
+ }
  if(portalTab==='solicitudes'){
   if(request)return `<h3>${client?.status==='active'?'Mi solicitud de turnos':'Mi solicitud de alta'}</h3><p class="status ${request.status==='approved'?'':'pending'}">${escapeHtml(clientStatus())}</p><p>Enviada: ${request.createdAt?.toDate?request.createdAt.toDate().toLocaleDateString('es-AR'):'Fecha no disponible'}</p><h4>Horarios ${request.status==='pending'?'solicitados':'asignados'}</h4>${clientTurnNames().length?clientTurnNames().map(name=>`<p class="portal-item">${escapeHtml(name)}</p>`).join(''):'<p class="muted">No se encontraron los horarios seleccionados en la publicación actual.</p>'}${request.rejectionMessage?`<p class="notice">${escapeHtml(request.rejectionMessage)}</p>`:''}<p class="muted">El gimnasio revisa la solicitud y confirma los cambios.</p>`;
   if(client)return `<h3>Mi inscripción</h3><p class="status">${escapeHtml(clientStatus())}</p><p>Tu cuenta está vinculada a este gimnasio.</p><h4>Turnos asignados</h4>${clientTurnNames().map(name=>`<p class="portal-item">${escapeHtml(name)}</p>`).join('')||'<p class="muted">Todavía no hay turnos asignados.</p>'}`;
@@ -131,7 +140,7 @@ function showPortal(){
 function paintPortal(){
  const email=clientSession?.user?.email||'Cuenta de cliente';
  const verificationNotice=clientSession?.user?.email&&!clientSession.user.emailVerified?'<p class="notice">Te enviamos un correo para verificar tu dirección. Revisá también la carpeta de correo no deseado.</p>':'';
- host.innerHTML=`${verificationNotice}<div class="portal-head"><div><span class="status pending">${escapeHtml(clientStatus())}</span><h2>${escapeHtml(publicCatalog?.gymName||'Portal del cliente')}</h2><p class="muted">${escapeHtml(email)}</p></div><button class="text-link" data-portal="exit">Cerrar sesión</button></div><nav class="portal-nav">${[['turnos','Horarios'],['solicitudes','Mi solicitud']].map(([id,label])=>`<button class="button small ${portalTab===id?'primary':''}" data-tab="${id}">${label}</button>`).join('')}</nav><div class="portal-content">${portalContent()}</div>`;
+ host.innerHTML=`${verificationNotice}<div class="portal-head"><div><span class="status pending">${escapeHtml(clientStatus())}</span><h2>${escapeHtml(publicCatalog?.gymName||'Portal del cliente')}</h2><p class="muted">${escapeHtml(email)}</p></div><button class="text-link" data-portal="exit">Cerrar sesión</button></div><nav class="portal-nav">${[['turnos','Horarios'],['solicitudes','Mi solicitud'],['encuestas','Nuevos horarios']].map(([id,label])=>`<button class="button small ${portalTab===id?'primary':''}" data-tab="${id}">${label}</button>`).join('')}</nav><div class="portal-content">${portalContent()}</div>`;
  decorateHelp(host);
 }
 host.addEventListener('click',async event=>{
@@ -141,6 +150,21 @@ host.addEventListener('click',async event=>{
  if(button.dataset.portal==='exit'){
   await signOutClient().catch(()=>undefined);
   clientSession=null;panel.classList.remove('portal-mode');show();return;
+ }
+ if(button.dataset.portal==='vote-poll'){
+  const pollId=button.dataset.pollId;
+  const poll=clientSession?.polls?.find(item=>item.id===pollId);
+  const selected=clientSession.pollSelections?.[pollId]||poll?.vote?.optionIds||[];
+  if(!selected.length){alert('Seleccioná al menos una opción.');return;}
+  button.disabled=true;
+  try{
+   await submitSchedulePollVote({gymId:publicCatalog.gymId,user:clientSession.user,pollId,optionIds:selected});
+   const portalData=await loadClientPortalData({gymId:publicCatalog.gymId,user:clientSession.user});
+   clientSession={...clientSession,...portalData,pollSelections:{...clientSession.pollSelections,[pollId]:selected}};
+   paintPortal();
+  }catch(error){alert(authErrorMessage(error));}
+  finally{if(button.isConnected)button.disabled=false;}
+  return;
  }
  if(button.dataset.portal==='submit-turn-request'){
   const selected=clientSession?.selectedTurnIds||[];
@@ -158,9 +182,23 @@ host.addEventListener('click',async event=>{
 });
 host.addEventListener('change',event=>{
  const input=event.target.closest('[data-request-turn]');
- if(!input||!clientSession)return;
- const selected=clientSession.selectedTurnIds||[];
- clientSession.selectedTurnIds=input.checked?[...new Set([...selected,input.value])]:selected.filter(id=>id!==input.value);
+ if(input&&clientSession){
+  const selected=clientSession.selectedTurnIds||[];
+  clientSession.selectedTurnIds=input.checked?[...new Set([...selected,input.value])]:selected.filter(id=>id!==input.value);
+  return;
+ }
+ const pollInput=event.target.closest('[data-poll-option]');
+ if(!pollInput||!clientSession||!pollInput.checked)return;
+ const pollId=pollInput.dataset.pollId;
+ const poll=clientSession.polls?.find(item=>item.id===pollId);
+ if(!poll)return;
+ const previous=clientSession.pollSelections?.[pollId]||poll.vote?.optionIds||[];
+ const next=poll.allowMultiple
+  ? [...new Set([...previous,pollInput.value])]
+  : [pollInput.value];
+ if(poll.allowMultiple){
+  if(!previous.includes(pollInput.value))clientSession.pollSelections={...clientSession.pollSelections,[pollId]:next};
+ }else clientSession.pollSelections={...clientSession.pollSelections,[pollId]:next};
 });
 privacy.querySelector('#privacy-accept').addEventListener('change',e=>privacy.querySelector('#privacy-confirm').disabled=!e.target.checked);
 privacy.querySelector('#privacy-confirm').addEventListener('click',()=>{privacyAccepted=true;privacy.close();const state=host.querySelector('#privacy-state');if(state)state.textContent=publicCatalog?.clientRegistrationMode==='test'?'Aviso de prueba aceptado.':'Consentimiento aceptado para este formulario.';});
