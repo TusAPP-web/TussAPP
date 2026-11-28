@@ -44,7 +44,11 @@ function validateClientProfile({ firstName, lastName, phone, birthDate, turnIds,
   if (!text(email) || !/^\S+@\S+\.\S+$/.test(text(email))) throw new Error('Ingresá un correo electrónico válido.');
   const birth = new Date(`${birthDate}T12:00:00`);
   if (!birthDate || Number.isNaN(birth.getTime())) throw new Error('Ingresá una fecha de nacimiento válida.');
-  if (!Array.isArray(turnIds) || turnIds.length === 0) throw new Error('Elegí al menos un horario publicado.');
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) age--;
+  if (age < 18) throw new Error('Para registrarte en GimAPP tenés que tener 18 años o más.');
+  if (!Array.isArray(turnIds)) throw new Error('La selección de horarios no es válida. Podés enviar la solicitud sin elegir turno.');
   if (new Set(turnIds).size !== turnIds.length) throw new Error('Hay horarios repetidos en la selección.');
   if (consented !== true) throw new Error('Antes de enviar, leé y aceptá la información de privacidad');
 }
@@ -182,11 +186,11 @@ export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds
   const turnsById = new Map((catalog.turns || []).map(turn => [turn.id, turn]));
   if (selectedIds.some(id => {
     const turn = turnsById.get(id);
-    return !turn || Number(turn.capacity) <= Number(turn.enrolled);
-  })) throw new Error('Algún horario ya no tiene vacantes. Actualizá el catálogo.');
+    return !turn || (Number(turn.capacity) <= Number(turn.enrolled) && turn.waitlist !== true);
+  })) throw new Error('Algún horario ya no tiene vacantes ni lista de espera. Actualizá el catálogo.');
   const assignedIds = activeClient && Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [];
   if (selectedIds.some(id => assignedIds.includes(id))) throw new Error('Elegí solo horarios que todavía no tenés asignados.');
-  if (selectedIds.length > 8) throw new Error('La solicitud no puede superar 8 horarios.');
+
   await updateDoc(requestRef, {
     requestedTurnIds: selectedIds,
     status: 'pending',
