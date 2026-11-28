@@ -15,15 +15,19 @@ service cloud.firestore {
             || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
     }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
+    function activePollClient(gymId) {
+      return exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
+        && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
+        && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active';
+    }
+    function pendingPollClient(gymId) {
+      return exists(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid))
+        && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.clientUid == request.auth.uid
+        && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.status == 'pending';
+    }
     function pollParticipant(gymId) {
-      return signedIn() && (
-        (exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
-          && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
-          && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active')
-        || (exists(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid))
-          && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.clientUid == request.auth.uid
-          && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.status == 'pending')
-      );
+      return signedIn() && activePollClient(gymId)
+        || signedIn() && pendingPollClient(gymId);
     }
     function validPollVoteData(gymId, pollId) {
       let poll = get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data;
