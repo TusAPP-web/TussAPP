@@ -94,6 +94,17 @@ function scheduleRowHtml(turn = {}) {
     <button class="button small danger" type="button" data-action="remove-schedule-row">Quitar</button>
   </div>`;
 }
+function pollOptionRowHtml(turn = {}) {
+  const days = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+  return `<div class="schedule-editor-row poll-option-row" data-poll-option-row>
+    <label class="field">Día<select class="select poll-option-day">${days.map(day => `<option ${turn.day === day ? 'selected' : ''}>${day}</option>`).join('')}</select></label>
+    <label class="field">Desde<input class="poll-option-start" type="time" value="${esc(turn.start || '')}"></label>
+    <label class="field">Hasta<input class="poll-option-end" type="time" value="${esc(turn.end || '')}"></label>
+    <label class="field">Curso / disciplina<input class="poll-option-course" value="${esc(turn.discipline || '')}" placeholder="Ej. Funcional"></label>
+    <label class="field">Profesor a cargo<input class="poll-option-instructor" value="${esc(turn.instructor || '')}" placeholder="Nombre del profesor"></label>
+    <button class="button small danger" type="button" data-action="remove-poll-option">Quitar</button>
+  </div>`;
+}
 function scheduleDayGroupHtml(day, turns) {
   const dayTurns = turns.filter(turn => turn.day === day).sort((a,b) => String(a.start).localeCompare(String(b.start)));
   const rows = dayTurns.map(scheduleRowHtml).join('');
@@ -126,7 +137,8 @@ function settingsPage() {
       <label class="consent calendar-attendance-toggle"><input class="calendar-config-only-attention" type="checkbox" ${onlyAttentionDays ? 'checked' : ''}><span><b>Mostrar solo días con atención configurada</b><small>Desactivado: se muestra el mes completo, incluidos los días sin horarios.</small></span></label>
     </section>
     <section class="card schedule-settings-card">
-      <div class="card-head"><h2>Horarios de actividades</h2></div>
+      <div class="card-head"><h2>Programación de horarios</h2><div class="schedule-collapse-actions"><button class="button small" type="button" data-action="collapse-programming">Ocultar</button><button class="button small soft" type="button" data-action="expand-programming" hidden>Mostrar</button></div></div>
+      <div id="schedule-programming-content">
       <p class="small muted">Tocá un día para abrir o cerrar sus horarios. Cada día permanece plegado hasta que lo selecciones.</p>
       <label class="consent"><input id="allow-overlaps" type="checkbox" ${state.catalog.allowScheduleOverlaps ? 'checked' : ''}><span>Permitir superposición de horarios (distintas disciplinas o instructores).</span></label>
       <div id="schedule-editor" class="schedule-day-groups">${groups}</div>
@@ -137,12 +149,19 @@ function settingsPage() {
       <button class="button primary" data-action="save-schedule">Guardar horarios y publicar configuración</button>
       <p class="small muted">Compartí el catálogo público exclusivo de este gimnasio.</p>
       <button class="button soft" type="button" data-action="copy-catalog-link">Copiar enlace del catálogo</button>
+      </div>
     </section>
     <section class="card schedule-poll-settings">
       <div class="card-head"><h2>Encuesta de nuevos horarios</h2></div>
       <p class="small muted">Consultá a clientes activos y personas en lista de espera o con solicitudes pendientes. Los votos son privados entre clientes; solo el gimnasio ve el recuento.</p>
       <label class="field">Pregunta o actividad<input id="poll-title" maxlength="120" placeholder="¿Qué horario te vendría mejor?"></label>
-      <label class="field">Opciones (una por línea)<textarea id="poll-options" rows="5" placeholder="Lunes y miércoles · 18:00&#10;Martes y jueves · 19:00&#10;Sábado · 10:00"></textarea></label>
+      <p class="small muted">Cada respuesta se configura como un horario, con curso y profesor a cargo.</p>
+      <div id="poll-options-editor" class="schedule-day-rows">${pollOptionRowHtml({day:'Lunes'})}${pollOptionRowHtml({day:'Martes'})}</div>
+      <div class="poll-option-actions">
+        <button class="button small soft" type="button" data-action="add-poll-option">＋ Agregar respuesta</button>
+        <label class="field poll-schedule-picker">Agregar desde la programación<select id="poll-schedule-source" class="select">${turns.map((turn,index) => `<option value="${index}">${esc(turn.day)} · ${esc(turn.start)}–${esc(turn.end)} · ${esc(turn.discipline)}${turn.instructor ? ` · Prof. ${esc(turn.instructor)}` : ''}</option>`).join('') || '<option value="">No hay horarios programados</option>'}</select></label>
+        <button class="button small" type="button" data-action="add-poll-scheduled-turn" ${turns.length ? '' : 'disabled'}>＋ Agregar horario</button>
+      </div>
       <label class="field">Cierre de la encuesta<input id="poll-closes-at" type="datetime-local"></label>
       <label class="consent"><input id="poll-multiple" type="checkbox"><span>Permitir seleccionar más de una opción.</span></label>
       <button class="button primary" data-action="create-schedule-poll">Publicar encuesta</button>
@@ -203,6 +222,36 @@ document.addEventListener('click', async event => {
     editor.insertAdjacentHTML('beforeend', scheduleRowHtml({ day, start:'08:00', end:'09:00', capacity:10 }));
     group.open = true;
     refreshScheduleDayCount(group);
+  }
+  if (action === 'collapse-programming' || action === 'expand-programming') {
+    const body = app.querySelector('#schedule-programming-content');
+    const hideButton = app.querySelector('[data-action="collapse-programming"]');
+    const showButton = app.querySelector('[data-action="expand-programming"]');
+    const collapsed = action === 'collapse-programming';
+    if (body) body.hidden = collapsed;
+    if (hideButton) hideButton.hidden = collapsed;
+    if (showButton) showButton.hidden = !collapsed;
+    return;
+  }
+  if (action === 'add-poll-option') {
+    const editor = app.querySelector('#poll-options-editor');
+    if (!editor) return;
+    if (editor.querySelectorAll('[data-poll-option-row]').length >= 8) { toast('La encuesta admite hasta 8 respuestas.'); return; }
+    editor.insertAdjacentHTML('beforeend', pollOptionRowHtml());
+    return;
+  }
+  if (action === 'remove-poll-option') {
+    button.closest('[data-poll-option-row]')?.remove();
+    return;
+  }
+  if (action === 'add-poll-scheduled-turn') {
+    const select = app.querySelector('#poll-schedule-source');
+    const turn = state.catalog.turns?.[Number(select?.value)];
+    const editor = app.querySelector('#poll-options-editor');
+    if (!turn || !editor) { toast('Elegí un horario de la programación.'); return; }
+    if (editor.querySelectorAll('[data-poll-option-row]').length >= 8) { toast('La encuesta admite hasta 8 respuestas.'); return; }
+    editor.insertAdjacentHTML('beforeend', pollOptionRowHtml(turn));
+    return;
   }
   if (action === 'remove-schedule-row') {
     const row = button.closest('[data-schedule-row]');
@@ -283,7 +332,19 @@ document.addEventListener('click', async event => {
 
   if (action === 'create-schedule-poll') {
     const button = app.querySelector('[data-action="create-schedule-poll"]');
-    const options = (document.querySelector('#poll-options')?.value || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+    const optionRows = [...app.querySelectorAll('[data-poll-option-row]')];
+    if (optionRows.length < 2 || optionRows.length > 8) { toast('Agregá entre 2 y 8 respuestas.'); return; }
+    const options = optionRows.map(row => {
+      const day = row.querySelector('.poll-option-day').value;
+      const start = row.querySelector('.poll-option-start').value;
+      const end = row.querySelector('.poll-option-end').value;
+      const course = row.querySelector('.poll-option-course').value.trim();
+      const instructor = row.querySelector('.poll-option-instructor').value.trim();
+      if (!start || !end || start >= end || !course || !instructor) return '';
+      return `${day} · ${start}–${end} · ${course} · Profesor: ${instructor}`;
+    });
+    if (options.some(option => !option)) { toast('Completá día, horario, curso y profesor de cada respuesta.'); return; }
+    if (new Set(options.map(option => option.toLocaleLowerCase('es-AR'))).size !== options.length) { toast('Hay respuestas de horario repetidas.'); return; }
     button.disabled = true;
     try {
       await createSchedulePoll({ gymId: membership.gymId, actorUid: user.uid, title: document.querySelector('#poll-title').value, options, closesAt: document.querySelector('#poll-closes-at').value, allowMultiple: document.querySelector('#poll-multiple').checked });
