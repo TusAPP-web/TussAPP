@@ -14,7 +14,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
-import { doc, getDoc, getFirestore, serverTimestamp, setDoc, updateDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import { collection, doc, getDoc, getDocs, getFirestore, serverTimestamp, setDoc, updateDoc, Timestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { APP_CONFIG } from '../config.js';
 import { getFirebaseServices } from '../firebase.js';
 
@@ -158,7 +158,20 @@ export async function loadClientPortalData({ gymId = catalogGymId(), user }) {
     readOwnDoc(doc(db, 'gyms', gymId, 'clients', user.uid)),
   ]);
   if (!request && !client) throw new Error('Esta cuenta no tiene una solicitud ni un alta vinculada a este gimnasio. Usá el enlace del catálogo donde te registraste.');
-  return { request, client };
+  const eligibleForPolls = request?.status === 'pending' || client?.status === 'active';
+  let polls = [];
+  if (eligibleForPolls) {
+    const pollSnapshots = await getDocs(collection(db, 'gyms', gymId, 'schedulePolls'));
+    const now = Date.now();
+    polls = await Promise.all(pollSnapshots.docs.map(async pollDoc => {
+      const poll = { id: pollDoc.id, ...pollDoc.data() };
+      if (poll.status !== 'open' || !poll.closesAt?.toDate || poll.closesAt.toDate().getTime() <= now) return null;
+      const voteSnapshot = await getDoc(doc(db, 'gyms', gymId, 'schedulePolls', poll.id, 'votes', user.uid));
+      return { ...poll, vote: voteSnapshot.exists() ? voteSnapshot.data() : null };
+    }));
+    polls = polls.filter(Boolean).sort((a, b) => (a.closesAt?.toMillis?.() || 0) - (b.closesAt?.toMillis?.() || 0));
+  }
+  return { request, client, polls };
 }
 
 export async function requestClientTurns({ gymId = catalogGymId(), user, turnIds }) {
@@ -213,4 +226,27 @@ export async function getCurrentClientUser() {
       resolve(user);
     }, () => resolve(null));
   });
+}
+
+export async function submitSchedulePollVote({ gymId = catalogGymId(), user, pollId, optionIds }) {
+  if (!gymId || !user?.uid || !pollId) throw new Error('No se pudo identificar la cuenta, el gimnasio o la encuesta.');
+  if (!Array.isArray(optionIds) || optionIds.length < 1 || new Set(optionIds).size !== optionIds.length) throw new Error('Seleccioná al menos una opción, sin repetir.');
+  const { db } = await getClientServices();
+  const pollRef = doc(db, 'gyms', gymId, 'schedulePolls', pollId);
+  const pollSnapshot = await getDoc(pollRef);
+  if (!pollSnapshot.exists()) throw new Error('La encuesta ya no está disponible.');
+  const poll = pollSnapshot.data();
+  if (poll.status !== 'open' || !poll.closesAt?.toDate || poll.closesAt.toDate().getTime() <= Date.now()) throw new Error('El plazo de esta encuesta terminó.');
+  const options = Array.isArray(poll.options) ? poll.options : [];
+  if (optionIds.some(id => !options.includes(id))) throw new Error('Una opción ya no pertenece a esta encuesta. Actualizá la página.');
+  if (poll.allowMultiple !== true && optionIds.length !== 1) throw new Error('Esta encuesta permite elegir una sola opción.');
+  const voteRef = doc(db, 'gyms', gymId, 'schedulePolls', pollId, 'votes', user.uid);
+  const existing = await getDoc(voteRef);
+  await setDoc(voteRef, {
+    uid: user.uid,
+    optionIds: [...optionIds],
+    createdAt: existing.exists() ? existing.data().createdAt : serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { pollId };
 }
