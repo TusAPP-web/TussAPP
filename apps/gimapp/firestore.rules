@@ -183,9 +183,7 @@ service cloud.firestore {
           && request.resource.data.closesAt > request.time
           && request.resource.data.status == 'open'
           && request.resource.data.createdBy == request.auth.uid
-          && request.resource.data.createdAt is timestamp
-          && request.resource.data.consentGiven == true
-          && request.resource.data.consentedAt is timestamp;
+          && request.resource.data.createdAt is timestamp;
         allow update: if administrator(gymId)
           && resource.data.status == 'open'
           && request.resource.data.status == 'closed'
@@ -198,7 +196,9 @@ service cloud.firestore {
             && request.resource.data.keys().hasOnly(['uid', 'optionIds', 'createdAt', 'updatedAt', 'consentGiven', 'consentedAt'])
             && request.resource.data.uid == request.auth.uid
             && request.resource.data.createdAt is timestamp
-            && request.resource.data.updatedAt is timestamp;
+            && request.resource.data.updatedAt is timestamp
+            && request.resource.data.consentGiven == true
+            && request.resource.data.consentedAt is timestamp;
           allow update: if validPollVote(gymId, pollId, voteUid)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['optionIds', 'updatedAt', 'consentGiven', 'consentedAt'])
             && request.resource.data.uid == resource.data.uid
