@@ -65,7 +65,8 @@ function requestTurnSummary(item) {
   const labels = (item.requestedTurnIds || []).map(id => {
     const turn = state.catalog.turns.find(candidate => candidate.id === id);
     if (!turn) return id;
-    const isFull = Number(turn.enrolled) >= Number(turn.capacity);
+    const enrolled = state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(id)).length;
+    const isFull = enrolled >= Number(turn.capacity);
     const waitingCount = isFull ? state.requests.filter(request => (request.requestedTurnIds || []).includes(id)).length : 0;
     return `${turn.day} ${turn.start}–${turn.end} · ${turn.discipline}${isFull ? ' · LISTA DE ESPERA (' + waitingCount + ')' : ''}`;
   });
