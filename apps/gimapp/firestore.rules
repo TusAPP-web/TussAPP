@@ -22,7 +22,7 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active')
         || (exists(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid))
           && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.clientUid == request.auth.uid
-          && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.status == 'pending'))
+          && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.status == 'pending')
       );
     }
     function validPollVoteData(gymId, pollId) {
