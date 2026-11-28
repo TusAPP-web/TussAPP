@@ -15,6 +15,33 @@ service cloud.firestore {
             || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
     }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
+    function pollParticipant(gymId) {
+      return signedIn() && (
+        (exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
+          && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
+          && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.status == 'active')
+        || (exists(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid))
+          && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.clientUid == request.auth.uid
+          && get(/databases/$(database)/documents/gyms/$(gymId)/requests/$(request.auth.uid)).data.status == 'pending'))
+      );
+    }
+    function validPollVote(gymId, pollId, voteUid) {
+      let poll = get(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId)).data;
+      return signedIn()
+        && voteUid == request.auth.uid
+        && pollParticipant(gymId)
+        && exists(/databases/$(database)/documents/gyms/$(gymId)/schedulePolls/$(pollId))
+        && poll.status == 'open'
+        && poll.closesAt is timestamp
+        && request.time < poll.closesAt
+        && poll.options is list
+        && request.resource.data.optionIds is list
+        && request.resource.data.optionIds.size() >= 1
+        && request.resource.data.optionIds.size() <= poll.options.size()
+        && request.resource.data.optionIds.toSet().size() == request.resource.data.optionIds.size()
+        && request.resource.data.optionIds.toSet().difference(poll.options.toSet()).size() == 0
+        && (poll.allowMultiple == true || request.resource.data.optionIds.size() == 1);
+    }
     function publishedCatalog(gymId) {
       return exists(/databases/$(database)/documents/publicCatalog/$(gymId))
         && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.published == true;
@@ -138,6 +165,45 @@ service cloud.firestore {
         allow get, list: if clientIsSelf() || attendanceManager(gymId);
         allow update: if administrator(gymId);
         allow delete: if false;
+      }
+      match /schedulePolls/{pollId} {
+        allow get, list: if administrator(gymId) || pollParticipant(gymId);
+        allow create: if administrator(gymId)
+          && publishedCatalog(gymId)
+          && request.resource.data.keys().hasOnly(['title', 'options', 'allowMultiple', 'closesAt', 'status', 'createdBy', 'createdAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 4
+          && request.resource.data.title.size() <= 120
+          && request.resource.data.options is list
+          && request.resource.data.options.size() >= 2
+          && request.resource.data.options.size() <= 8
+          && request.resource.data.options.toSet().size() == request.resource.data.options.size()
+          && request.resource.data.allowMultiple is bool
+          && request.resource.data.closesAt is timestamp
+          && request.resource.data.closesAt > request.time
+          && request.resource.data.status == 'open'
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is timestamp;
+        allow update: if administrator(gymId)
+          && resource.data.status == 'open'
+          && request.resource.data.status == 'closed'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt'])
+          && request.resource.data.closedAt is timestamp;
+        allow delete: if false;
+        match /votes/{voteUid} {
+          allow get, list: if administrator(gymId) || (signedIn() && voteUid == request.auth.uid);
+          allow create: if validPollVote(gymId, pollId, voteUid)
+            && request.resource.data.keys().hasOnly(['uid', 'optionIds', 'createdAt', 'updatedAt'])
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.createdAt is timestamp
+            && request.resource.data.updatedAt is timestamp;
+          allow update: if validPollVote(gymId, pollId, voteUid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['optionIds', 'updatedAt'])
+            && request.resource.data.uid == resource.data.uid
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.updatedAt is timestamp;
+          allow delete: if false;
+        }
       }
       match /attendance/{attendanceId} {
         allow get, list: if clientIsSelf() || attendanceManager(gymId) || (activeMember(gymId) && resource.data.trainerUid == request.auth.uid);
