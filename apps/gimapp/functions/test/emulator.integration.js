@@ -314,12 +314,32 @@ async function register(uidToken, gymId) {
     await db.doc('gyms/gym-team-gold').set({
       ownerUid: teamGoldOwner.localId, name: 'Gimnasio Gold Equipo',
       status: 'active', plan: 'gold',
-      scheduleTurns: [{ id: 'turn-gold', day: 'Martes', start: '09:00', end: '10:00', discipline: 'Yoga' }],
+      scheduleTurns: [{ id: 'turn-gold', day: 'Martes', start: '09:00', end: '10:00', discipline: 'Yoga', capacity: 5, enrolled: 1 }],
     });
     await db.doc('gyms/gym-team-gold/team/' + teamGoldOwner.localId).set({
       uid: teamGoldOwner.localId, name: 'Dueño Gold', email: 'team-gold-owner@example.test',
       role: 'owner', active: true, createdAt: FieldValue.serverTimestamp(),
     });
+    await db.doc('publicCatalog/gym-team-gold').set({
+      published: true, gymName: 'Gimnasio Gold Equipo',
+      turns: [{ id: 'turn-gold', day: 'Martes', start: '09:00', end: '10:00', discipline: 'Yoga', capacity: 5, enrolled: 1 }],
+    });
+    await db.doc('gyms/gym-team-gold/clients/client-to-assign').set({
+      clientUid: 'client-to-assign', displayId: 'CL-ASSIGN',
+      firstName: 'Para', lastName: 'Asignar', assignedTurnIds: [], status: 'active',
+    });
+    const assignedFromPanel = await call('assignClientToTurn', teamGoldOwner.idToken, {
+      gymId: 'gym-team-gold', clientUid: 'client-to-assign', turnId: 'turn-gold',
+    });
+    assert.equal(assignedFromPanel.status, 200, JSON.stringify(assignedFromPanel.body));
+    assert.deepEqual(assignedFromPanel.body.result?.assignedTurnIds, ['turn-gold']);
+    const assignedClient = await db.doc('gyms/gym-team-gold/clients/client-to-assign').get();
+    assert.deepEqual(assignedClient.data()?.assignedTurnIds, ['turn-gold']);
+    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollments/turn-gold').get()).data()?.enrolled, 2);
+    const freeAssignment = await call('assignClientToTurn', freeTeamOwner.idToken, {
+      gymId: 'gym-team-free', clientUid: 'client-to-assign', turnId: 'turn-free',
+    });
+    assert.equal(freeAssignment.body.error?.status, 'FAILED_PRECONDITION', JSON.stringify(freeAssignment.body));
     const attendanceStaff = await authUser('gold-attendance-only@example.test');
     await db.doc('gyms/gym-team-gold/team/' + attendanceStaff.localId).set({
       uid: attendanceStaff.localId, name: 'Asistencia', role: 'staff', active: true,
