@@ -1,5 +1,4 @@
 import {loadPublicCatalog, registerClientWithPassword, signInClientWithPassword, loadClientPortalData, requestClientTurns, signOutClient, getCurrentClientUser} from './firebase-client.js';
-import {APP_CONFIG} from '../config.js';
 import {decorateHelp,showHelp} from '../panel/modulos/ayuda.js';
 
 const panel=document.querySelector('#catalog-login'),host=document.querySelector('#catalog-forms'),privacy=document.querySelector('#privacy-dialog');
@@ -39,14 +38,13 @@ function show(mode='login'){
  const create=mode==='create';
  privacyAccepted=false;
  panel.classList.remove('portal-mode');
- const registrationDisabled=publicCatalog?.clientRegistrationEnabled!==true||publicCatalog?.clientRegistrationMode!=='test';
  const passwordMarkup=create?passwordField.replace('current-password','new-password'):passwordField;
  const identityField=create?'':'<label class="field">Correo electrónico<input name="identity" type="email" required autocomplete="username"></label>';
  const profileFields=create?`<div class="form-grid"><label class="field">Nombre<input name="first" required minlength="2"></label><label class="field">Apellido<input name="last" required minlength="2"></label></div><label class="field">Teléfono<input name="phone" type="tel" required minlength="6"></label><label class="field">Fecha de nacimiento<input name="birthDate" type="date" max="${todayLocal()}" required></label>`:'';
  const accountFields=create?`${emailField}${passwordMarkup}`:passwordMarkup;
- const registrationNotice=create&&registrationDisabled?'<p class="notice">Las altas están habilitadas únicamente en el modo de prueba de este gimnasio.</p>':create&&publicCatalog?.clientRegistrationMode==='test'?'<p class="notice">Modo de prueba activo. Usá datos ficticios: la información se guardará en Firebase y podrá verla el administrador del gimnasio.</p>':'';
+ const registrationNotice=create?'<p class="notice">GimAPP está en desarrollo. Usá datos ficticios para probar el catálogo y el proceso de alta.</p>':'';
  const disabledAttr='';
- const registrationExtras=create?scheduleOptions()+'<button class="button full" type="button" id="open-privacy">Leer información de privacidad y consentir</button><p class="small muted" id="privacy-state">Todavía no aceptaste el consentimiento.</p><label class="consent"><input type="checkbox" name="truthful" required><span>Declaro que la información que proporcioné es completa, correcta y actualizada.</span></label><label class="consent"><input type="checkbox" name="adult" required><span>Declaro que tengo 18 años o más. GimAPP admite por ahora solo personas adultas.</span></label>':'';
+ const registrationExtras=create?scheduleOptions()+'<button class="button full" type="button" id="open-privacy">Leer información de privacidad y consentir</button><p class="small muted" id="privacy-state">Todavía no aceptaste el consentimiento.</p><label class="consent"><input type="checkbox" name="truthful" required><span>Declaro que la información que proporcioné es completa, correcta y actualizada.</span></label>':'';
  host.innerHTML=`${catalogStatus()}${registrationNotice}<h2>${create?'Crear una cuenta':'Iniciar sesión'}</h2><p class="muted small">${create?'Completá tus datos y elegí los horarios que querés solicitar. El gimnasio revisará el alta.':'Ingresá con el correo registrado en este gimnasio.'}</p><form id="client-form">${profileFields}${identityField}${accountFields}${registrationExtras}<button class="button primary full" type="submit" ${disabledAttr}>${create?'Enviar solicitud de alta':'Ingresar'}</button></form><p class="form-message" aria-live="polite"></p><button class="text-link" id="mode-toggle">${create?'Ya tengo cuenta':'Crear una cuenta'} →</button>`;
  decorateHelp(host);decorateHelp(privacy);
  const form=host.querySelector('#client-form');
@@ -54,7 +52,6 @@ function show(mode='login'){
   event.preventDefault();
   if(!form.reportValidity())return;
   const submit=form.querySelector('[type="submit"]'),message=host.querySelector('.form-message');
-  if(create&&registrationDisabled){message.textContent='El registro todavía no está habilitado.';return;}
   submit.disabled=true;message.textContent=create?'Enviando solicitud…':'Verificando acceso…';
   try{
    if(create){
@@ -82,18 +79,16 @@ function show(mode='login'){
    clientSession={user:credential.user,...portalData};
    showPortal();
   }catch(error){message.textContent=authErrorMessage(error);}
-  finally{if(submit.isConnected)submit.disabled=create&&registrationDisabled;}
+  finally{if(submit.isConnected)submit.disabled=false;}
  });
  host.querySelector('#mode-toggle').onclick=()=>show(create?'login':'create');
  if(create)host.querySelector('#open-privacy').onclick=()=>{
   privacy.querySelector('#privacy-accept').checked=false;
   privacy.querySelector('#privacy-confirm').disabled=true;
-  if(publicCatalog?.clientRegistrationMode==='test'){
-   privacy.querySelector('h2').textContent='Aviso de prueba del catálogo';
-   privacy.querySelector('.privacy-text').innerHTML='<p><b>Este gimnasio tiene el catálogo en modo de prueba.</b></p><p>Este aviso no es una política legal definitiva ni una inscripción real.</p><p>Usá exclusivamente datos ficticios. Los datos ingresados se guardarán en Firebase y podrán ser consultados por el administrador de este gimnasio para probar el flujo de alta, aprobación, clientes y turnos.</p><p>No ingreses datos personales reales, datos de pago ni información sensible.</p>';
-   privacy.querySelector('.privacy-accept span').textContent='Acepto continuar con una prueba usando datos ficticios y entiendo que no es una inscripción real.';
-   privacy.querySelector('#privacy-confirm').textContent='Aceptar aviso de prueba';
-  }
+  privacy.querySelector('h2').textContent='Aviso de desarrollo';
+  privacy.querySelector('.privacy-text').innerHTML='<p><b>GimAPP está en etapa de desarrollo y pruebas.</b></p><p>Este aviso no es una política legal definitiva ni una inscripción comercial.</p><p>Usá datos ficticios. Los datos ingresados se guardarán en Firebase y podrán ser consultados por el administrador del gimnasio identificado en este catálogo.</p><p>No ingreses datos de pago ni información sensible.</p>';
+  privacy.querySelector('.privacy-accept span').textContent='Acepto continuar con esta prueba y entiendo que no es una inscripción comercial.';
+  privacy.querySelector('#privacy-confirm').textContent='Aceptar y continuar';
   privacy.showModal();
  };
  host.querySelector('[data-password-toggle]').addEventListener('click',event=>{
