@@ -89,7 +89,7 @@ function scheduleRowHtml(turn = {}) {
     <label class="field">Desde<input class="schedule-start" type="time" value="${esc(turn.start || '08:00')}"></label>
     <label class="field">Hasta<input class="schedule-end" type="time" value="${esc(turn.end || '09:00')}"></label>
     <label class="field">Disciplina<input class="schedule-discipline" value="${esc(turn.discipline || '')}" placeholder="Ej. Funcional"></label>
-    <label class="field">Instructor (opcional)<input class="schedule-instructor" value="${esc(turn.instructor || '')}" placeholder="Nombre del instructor"></label>
+    <label class="field">Profesor a cargo (opcional)<input class="schedule-instructor" value="${esc(turn.instructor || '')}" placeholder="Nombre del profesor"></label>
     <label class="field">Cupo<input class="schedule-capacity" type="number" min="1" value="${Number(turn.capacity) || 10}"></label>
     <button class="button small danger" type="button" data-action="remove-schedule-row">Quitar</button>
   </div>`;
