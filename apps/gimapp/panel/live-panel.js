@@ -283,7 +283,7 @@ document.addEventListener('click', async event => {
 
   if (action === 'create-schedule-poll') {
     const button = app.querySelector('[data-action="create-schedule-poll"]');
-    const options = (document.querySelector('#poll-options')?.value || '').split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+    const options = (document.querySelector('#poll-options')?.value || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean);
     button.disabled = true;
     try {
       await createSchedulePoll({ gymId: membership.gymId, actorUid: user.uid, title: document.querySelector('#poll-title').value, options, closesAt: document.querySelector('#poll-closes-at').value, allowMultiple: document.querySelector('#poll-multiple').checked });
