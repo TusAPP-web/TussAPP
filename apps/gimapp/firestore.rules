@@ -19,7 +19,6 @@ service cloud.firestore {
         && catalog.turnIds is list
         && request.resource.data.requestedTurnIds is list
         && request.resource.data.requestedTurnIds.size() >= 1
-        && request.resource.data.requestedTurnIds.size() <= 8
         && request.resource.data.requestedTurnIds.toSet().size() == request.resource.data.requestedTurnIds.size()
         && request.resource.data.requestedTurnIds.toSet().difference(catalog.turnIds.toSet()).size() == 0;
     }
@@ -27,8 +26,6 @@ service cloud.firestore {
       return signedIn()
         && requestId == request.auth.uid
         && publishedCatalog(gymId)
-        && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.clientRegistrationEnabled == true
-        && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.clientRegistrationMode == 'test'
         && request.resource.data.keys().hasAll([
           'clientUid', 'firstName', 'lastName', 'phone', 'email', 'birthDate',
           'requestedTurnIds', 'status', 'privacyPolicyVersion', 'consentGiven',
@@ -49,13 +46,6 @@ service cloud.firestore {
         && request.resource.data.phone is string
         && request.resource.data.phone.size() >= 6
         && request.resource.data.birthDate is timestamp
-        && (
-          request.resource.data.birthDate.year() < request.time.year() - 18
-          || (request.resource.data.birthDate.year() == request.time.year() - 18
-            && (request.resource.data.birthDate.month() < request.time.month()
-              || (request.resource.data.birthDate.month() == request.time.month()
-                && request.resource.data.birthDate.day() <= request.time.day())))
-        )
         && validRequestedTurnIds(gymId)
         && request.resource.data.status == 'pending'
         && request.resource.data.privacyPolicyVersion is string
