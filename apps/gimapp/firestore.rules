@@ -8,6 +8,12 @@ service cloud.firestore {
     function administrator(gymId) { return activeMember(gymId) && teamRecord(gymId).data.role in ['owner', 'complete']; }
     function attendanceManager(gymId) { return activeMember(gymId) && teamRecord(gymId).data.role in ['owner', 'complete', 'intermediate']; }
     function clientIsSelf() { return signedIn() && resource.data.clientUid == request.auth.uid; }
+    function adult(birthDate) {
+      return birthDate.year() < request.time.year() - 18
+        || (birthDate.year() == request.time.year() - 18
+          && (birthDate.month() < request.time.month()
+            || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
+    }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
     function publishedCatalog(gymId) {
       return exists(/databases/$(database)/documents/publicCatalog/$(gymId))
@@ -18,7 +24,7 @@ service cloud.firestore {
       return publishedCatalog(gymId)
         && catalog.turnIds is list
         && request.resource.data.requestedTurnIds is list
-        && request.resource.data.requestedTurnIds.size() >= 1
+        && request.resource.data.requestedTurnIds.size() >= 0
         && request.resource.data.requestedTurnIds.toSet().size() == request.resource.data.requestedTurnIds.size()
         && request.resource.data.requestedTurnIds.toSet().difference(catalog.turnIds.toSet()).size() == 0;
     }
@@ -46,6 +52,7 @@ service cloud.firestore {
         && request.resource.data.phone is string
         && request.resource.data.phone.size() >= 6
         && request.resource.data.birthDate is timestamp
+        && adult(request.resource.data.birthDate)
         && validRequestedTurnIds(gymId)
         && request.resource.data.status == 'pending'
         && request.resource.data.privacyPolicyVersion is string
