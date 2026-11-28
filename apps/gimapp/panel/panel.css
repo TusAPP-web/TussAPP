@@ -203,41 +203,59 @@
 
 
 /* Pulido visual: volumen de controles y delimitacion de campos */
-.button{
-  border:1.5px solid #9eb5a5;
-  background:linear-gradient(180deg,#ffffff 0%,#f1f7f2 100%);
-  box-shadow:0 3px 0 #c4d2c7,0 5px 11px #1b422b16,inset 0 1px 0 #ffffff;
+button.button,.page-content button.button,.modal button.button{
+  border:2px solid #8fa797;
+  border-radius:11px;
+  background:linear-gradient(180deg,#ffffff 0%,#edf5ef 100%);
+  box-shadow:0 4px 0 #c0d0c4,0 7px 13px #183e281c,inset 0 1px 0 #ffffff;
+  transition:transform .16s ease,box-shadow .16s ease,background .16s ease;
 }
-.button.primary{
-  border-color:#0d6345;
-  background:linear-gradient(180deg,#2b956c 0%,#197a58 58%,#126246 100%);
-  box-shadow:0 3px 0 #0b4f36,0 6px 13px #0c5c3b35,inset 0 1px 0 #76c7a0;
+button.button.primary,.page-content button.button.primary,.modal button.button.primary{
+  border-color:#0b5b3d;
+  background:linear-gradient(180deg,#35a174 0%,#197a58 52%,#105d40 100%);
+  box-shadow:0 4px 0 #08482f,0 8px 15px #0b573b3b,inset 0 1px 0 #7ad0a5;
+  color:#fff;
 }
-.button.soft{
-  border-color:#a1c5ae;
-  background:linear-gradient(180deg,#f5fff8 0%,#dcefe2 100%);
-  box-shadow:0 3px 0 #bdd3c3,0 5px 10px #1b422b12,inset 0 1px 0 #ffffff;
+button.button.soft,.page-content button.button.soft,.modal button.button.soft{
+  border-color:#91bca0;
+  background:linear-gradient(180deg,#f5fff8 0%,#d8eddf 100%);
+  box-shadow:0 4px 0 #b6d0be,0 7px 12px #17472b16,inset 0 1px 0 #ffffff;
+  color:#124f32;
 }
-.button:hover{transform:translateY(-1px);box-shadow:0 4px 0 #c4d2c7,0 8px 15px #1b422b1b,inset 0 1px 0 #ffffff}
-.button.primary:hover{background:linear-gradient(180deg,#258b63 0%,#126246 100%);box-shadow:0 4px 0 #0b4f36,0 8px 16px #0c5c3b3b,inset 0 1px 0 #76c7a0}
-.button:active{transform:translateY(2px);box-shadow:0 1px 0 #c4d2c7,0 2px 5px #1b422b12,inset 0 2px 4px #173d2b16}
-.button.primary:active{box-shadow:0 1px 0 #0b4f36,0 2px 5px #0c5c3b24,inset 0 2px 5px #063d2426}
-.button:focus-visible,.nav-item:focus-visible,.field input:focus-visible,.field select:focus-visible,.field textarea:focus-visible,.search:focus-visible,.select:focus-visible{
-  outline:3px solid #4caa7b;outline-offset:2px
+button.button.danger,.page-content button.button.danger,.modal button.button.danger{
+  border-color:#d8a49c;
+  background:linear-gradient(180deg,#fff9f7 0%,#f8e5e1 100%);
+  box-shadow:0 4px 0 #e4c5bf,0 7px 12px #6d302514,inset 0 1px 0 #ffffff;
 }
-.card{
-  border:1.5px solid #aebfb2;
-  box-shadow:0 6px 18px #173d2b14,inset 0 1px 0 #ffffff;
+button.button:hover,.page-content button.button:hover,.modal button.button:hover{
+  transform:translateY(-2px);
+  box-shadow:0 6px 0 #b9cbbd,0 10px 16px #183e2824,inset 0 1px 0 #ffffff;
+}
+button.button.primary:hover,.page-content button.button.primary:hover,.modal button.button.primary:hover{
+  background:linear-gradient(180deg,#2d986d 0%,#0f6243 100%);
+  box-shadow:0 6px 0 #08482f,0 11px 18px #0b573b44,inset 0 1px 0 #7ad0a5;
+}
+button.button:active,.page-content button.button:active,.modal button.button:active{
+  transform:translateY(2px);
+  box-shadow:0 1px 0 #b9cbbd,0 2px 5px #183e2815,inset 0 2px 4px #173d2b18;
+}
+button.button.primary:active,.page-content button.button.primary:active,.modal button.button.primary:active{
+  box-shadow:0 1px 0 #08482f,0 2px 5px #0b573b28,inset 0 2px 5px #063d2430;
 }
 .field input,.field select,.field textarea,.login-card input,.search,.select{
-  border:1.5px solid #9fb3a4;
-  background:linear-gradient(180deg,#ffffff 0%,#fbfefc 100%);
-  box-shadow:inset 0 1px 3px #173d2b12,0 1px 0 #ffffff;
+  border:2px solid #91a797;
+  background:#fff;
+  box-shadow:inset 0 2px 3px #183e2810,0 1px 0 #ffffff;
 }
 .field input:focus,.field select:focus,.field textarea:focus,.login-card input:focus,.search:focus,.select:focus{
-  border-color:#34865f;box-shadow:inset 0 1px 3px #173d2b10,0 0 0 3px #34865f20
+  border-color:#267b52;
+  box-shadow:inset 0 2px 3px #183e2810,0 0 0 3px #267b5228;
 }
-.calendar-grid{border-top:1.5px solid #9fb6a5;border-left:1.5px solid #9fb6a5;border-radius:10px;overflow:hidden}
-.calendar-cell{border-right:1.5px solid #9fb6a5;border-bottom:1.5px solid #9fb6a5}
-.calendar-dayname{color:#41584a}
-.nav-item.active{box-shadow:inset 3px 0 0 #197a58;border:1px solid #b7d3c0}
+.card{
+  border:1.5px solid #a1b5a6;
+  box-shadow:0 7px 20px #173d2b18,inset 0 1px 0 #ffffff;
+}
+.calendar-grid{border-top:2px solid #91a797;border-left:2px solid #91a797}
+.calendar-cell{border-right:2px solid #91a797;border-bottom:2px solid #91a797}
+.calendar-dayname{color:#354f3d}
+
