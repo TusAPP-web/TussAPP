@@ -10,5 +10,5 @@ if (session) {
     await signOutUser();
     window.location.replace('../index.html');
   });
-  await import('./live-panel.js?v=20261115-team-5');
+  await import('./live-panel.js?v=20261128-calendar-clients-1');
 }
