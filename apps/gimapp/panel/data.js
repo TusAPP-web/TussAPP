@@ -179,6 +179,10 @@ export async function deactivateTeamMember(values) {
   return callTeamFunction('deactivateTeamMember', values);
 }
 
+export async function assignClientToTurn({ gymId, clientUid, turnId }) {
+  return callTeamFunction('assignClientToTurn', { gymId, clientUid, turnId });
+}
+
 export async function getGymWorkspace(gymId) {
   return callTeamFunction('getGymWorkspace', { gymId });
 }
