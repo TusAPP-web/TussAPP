@@ -64,12 +64,15 @@ function home() {
 function requestTurnSummary(item) {
   const labels = (item.requestedTurnIds || []).map(id => {
     const turn = state.catalog.turns.find(candidate => candidate.id === id);
-    return turn ? `${turn.day} ${turn.start}–${turn.end} · ${turn.discipline}` : id;
+    if (!turn) return id;
+    const isFull = Number(turn.enrolled) >= Number(turn.capacity);
+    const waitingCount = isFull ? state.requests.filter(request => (request.requestedTurnIds || []).includes(id)).length : 0;
+    return `${turn.day} ${turn.start}–${turn.end} · ${turn.discipline}${isFull ? ' · LISTA DE ESPERA (' + waitingCount + ')' : ''}`;
   });
-  return labels.map(label => `<div>${esc(label)}</div>`).join('') || '—';
+  return labels.map(label => `<div>${esc(label)}</div>`).join('') || '<span class="status pending">Sin turno elegido · interesado en nuevos horarios</span>'; 
 }
 function requestsPage() {
-  return `${heading('Solicitudes', 'Revisá los datos y horarios antes de decidir.')}<section class="card"><div class="card-head"><h2>Solicitudes pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => {
+  return `${heading('Solicitudes', 'Revisá las altas, la lista de espera y la demanda de nuevos horarios.')}<section class="card"><div class="card-head"><h2>Solicitudes pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => {
     const existingClient = state.clients.some(client => client.clientUid === item.clientUid);
     return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>`;
   }).join(''), ['Cliente', 'Contacto', 'Horarios solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`;
