@@ -65,7 +65,7 @@ export async function getCatalogConfiguration(gymId) {
   };
 }
 
-export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gymName, published, clientRegistrationEnabled = false }) {
+export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gymName, published }) {
   const { db } = await getFirebaseServices();
   const scheduleTurns = (Array.isArray(turns) ? turns : []).map(turn => ({
     id: cleanText(turn.id),
@@ -88,9 +88,9 @@ export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gym
     turns: scheduleTurns,
     turnIds: scheduleTurns.map(turn => turn.id),
     published: Boolean(published),
-    clientRegistrationEnabled: Boolean(clientRegistrationEnabled),
-    clientRegistrationMode: clientRegistrationEnabled ? 'test' : 'disabled',
-    privacyPolicyVersion: clientRegistrationEnabled ? 'test-only-v1' : '',
+    clientRegistrationEnabled: true,
+    clientRegistrationMode: 'test',
+    privacyPolicyVersion: 'test-only-v1',
     updatedAt: serverTimestamp(),
   }, { merge: true });
 }
