@@ -10,6 +10,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  Timestamp,
   setDoc,
   updateDoc,
   where,
@@ -206,4 +207,48 @@ export async function savePublicCatalog({ gymId, gymName, turns, published }) {
     waitlist: Boolean(turn.waitlist),
   }));
   await setDoc(doc(db, 'publicCatalog', gymId), { gymName: cleanText(gymName), turns: publicTurns, turnIds: publicTurns.map(turn => turn.id), published: Boolean(published), updatedAt: serverTimestamp() }, { merge: true });
+}
+
+export async function createSchedulePoll({ gymId, actorUid, title, options, closesAt, allowMultiple }) {
+  const cleanTitle = cleanText(title);
+  const cleanOptions = (Array.isArray(options) ? options : []).map(cleanText).filter(Boolean);
+  if (cleanTitle.length < 4 || cleanTitle.length > 120) throw new Error('El título debe tener entre 4 y 120 caracteres.');
+  if (cleanOptions.length < 2 || cleanOptions.length > 8) throw new Error('Ingresá entre 2 y 8 opciones de horario.');
+  if (new Set(cleanOptions.map(value => value.toLocaleLowerCase('es-AR'))).size !== cleanOptions.length) throw new Error('No repitas opciones en la encuesta.');
+  const closeDate = new Date(closesAt);
+  if (!closesAt || Number.isNaN(closeDate.getTime()) || closeDate.getTime() <= Date.now()) throw new Error('Elegí una fecha y hora de cierre futura.');
+  const { db } = await getFirebaseServices();
+  const ref = await addDoc(collection(db, 'gyms', gymId, 'schedulePolls'), {
+    title: cleanTitle,
+    options: cleanOptions,
+    allowMultiple: allowMultiple === true,
+    closesAt: Timestamp.fromDate(closeDate),
+    status: 'open',
+    createdBy: actorUid,
+    createdAt: serverTimestamp(),
+  });
+  return { id: ref.id };
+}
+
+export async function getSchedulePollsWithResults(gymId) {
+  const { db } = await getFirebaseServices();
+  const pollsSnapshot = await getDocs(collection(db, 'gyms', gymId, 'schedulePolls'));
+  const polls = await Promise.all(pollsSnapshot.docs.map(async item => {
+    const poll = { id: item.id, ...item.data() };
+    const votesSnapshot = await getDocs(collection(db, 'gyms', gymId, 'schedulePolls', item.id, 'votes'));
+    const counts = Object.fromEntries((Array.isArray(poll.options) ? poll.options : []).map(option => [option, 0]));
+    votesSnapshot.docs.forEach(voteDoc => (voteDoc.data().optionIds || []).forEach(option => {
+      if (Object.prototype.hasOwnProperty.call(counts, option)) counts[option]++;
+    }));
+    return { ...poll, voteCount: votesSnapshot.size, counts };
+  }));
+  return polls.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
+export async function closeSchedulePoll({ gymId, pollId }) {
+  const { db } = await getFirebaseServices();
+  await updateDoc(doc(db, 'gyms', gymId, 'schedulePolls', pollId), {
+    status: 'closed',
+    closedAt: serverTimestamp(),
+  });
 }
