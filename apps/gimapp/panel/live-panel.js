@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile } from './data.js';
+import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
@@ -8,7 +8,7 @@ const modal = document.querySelector('#modal');
 const modalContent = document.querySelector('#modal-content');
 const { user, membership } = window.GIMAPP_SESSION;
 const weekDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-let page = 'inicio', month = new Date(), selectedDate = new Date(), state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [] };
+let page = 'inicio', month = new Date(), selectedDate = new Date(), state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [] };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -49,8 +49,8 @@ function heading(title, subtitle, action = '') { return `<div class="page-headin
 function table(rows, headers) { return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(item => `<th>${item}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`; }
 function openModal(title, body, actions = '') { modalContent.innerHTML = `<div class="modal-inner"><div class="modal-head"><h2>${title}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>${body}<div class="modal-actions">${actions}</div></div>`; modal.showModal(); }
 async function load() {
-  const [gym, catalog, requests, clients, cash] = await Promise.all([getGymProfile(membership.gymId), getCatalogConfiguration(membership.gymId), getPendingRequests(membership.gymId), getClients(membership.gymId), getCashEntries(membership.gymId)]);
-  state = { gym, catalog, requests, clients, cash };
+  const [gym, catalog, requests, clients, cash, polls] = await Promise.all([getGymProfile(membership.gymId), getCatalogConfiguration(membership.gymId), getPendingRequests(membership.gymId), getClients(membership.gymId), getCashEntries(membership.gymId), getSchedulePollsWithResults(membership.gymId).catch(() => [])]);
+  state = { gym, catalog, requests, clients, cash, polls };
   document.querySelectorAll('[data-gym-name]').forEach(el => { el.textContent = gym.name; });
   document.querySelectorAll('[data-plan-name]').forEach(el => { el.textContent = gym.plan === 'free' ? 'Gratis' : gym.plan; });
   const badge = document.querySelector('#request-badge');
@@ -137,6 +137,17 @@ function settingsPage() {
       <button class="button primary" data-action="save-schedule">Guardar horarios y publicar configuración</button>
       <p class="small muted">Compartí el catálogo público exclusivo de este gimnasio.</p>
       <button class="button soft" type="button" data-action="copy-catalog-link">Copiar enlace del catálogo</button>
+    </section>
+    <section class="card schedule-poll-settings">
+      <div class="card-head"><h2>Encuesta de nuevos horarios</h2></div>
+      <p class="small muted">Consultá a clientes activos y personas en lista de espera o con solicitudes pendientes. Los votos son privados entre clientes; solo el gimnasio ve el recuento.</p>
+      <label class="field">Pregunta o actividad<input id="poll-title" maxlength="120" placeholder="¿Qué horario te vendría mejor?"></label>
+      <label class="field">Opciones (una por línea)<textarea id="poll-options" rows="5" placeholder="Lunes y miércoles · 18:00&#10;Martes y jueves · 19:00&#10;Sábado · 10:00"></textarea></label>
+      <label class="field">Cierre de la encuesta<input id="poll-closes-at" type="datetime-local"></label>
+      <label class="consent"><input id="poll-multiple" type="checkbox"><span>Permitir seleccionar más de una opción.</span></label>
+      <button class="button primary" data-action="create-schedule-poll">Publicar encuesta</button>
+      <div class="section-label">Encuestas y resultados</div>
+      ${(state.polls || []).map(poll => `<article class="poll-result"><h3>${esc(poll.title)}</h3><p class="small muted">${poll.status === 'open' && poll.closesAt?.toDate?.().getTime() > Date.now() ? 'Abierta' : 'Cerrada'} · ${poll.voteCount || 0} votos</p><ul>${(poll.options || []).map(option => `<li>${esc(option)} — <b>${poll.counts?.[option] || 0}</b></li>`).join('')}</ul>${poll.status === 'open' ? `<button class="button small" data-action="close-schedule-poll" data-id="${esc(poll.id)}">Cerrar encuesta</button>` : ''}</article>`).join('') || '<p class="small muted">Todavía no hay encuestas.</p>'}
     </section>`;
 }
 function plansPage() { return `${heading('Planes de GimAPP', 'Los cobros se configurarán más adelante.')}<section class="card"><h2>Plan actual: ${esc(state.gym.plan || 'free')}</h2><p class="muted">Para consultas sobre Pro o Gold: <a href="mailto:tusappasistente@gmail.com">tusappasistente@gmail.com</a>.</p></section>`; }
@@ -270,6 +281,25 @@ document.addEventListener('click', async event => {
     return;
   }
 
+  if (action === 'create-schedule-poll') {
+    const button = app.querySelector('[data-action="create-schedule-poll"]');
+    const options = (document.querySelector('#poll-options')?.value || '').split(/\\r?\\n/).map(value => value.trim()).filter(Boolean);
+    button.disabled = true;
+    try {
+      await createSchedulePoll({ gymId: membership.gymId, actorUid: user.uid, title: document.querySelector('#poll-title').value, options, closesAt: document.querySelector('#poll-closes-at').value, allowMultiple: document.querySelector('#poll-multiple').checked });
+      toast('Encuesta publicada. Los clientes elegibles ya pueden votar.');
+      await render();
+    } catch (error) { toast(error?.message || 'No se pudo publicar la encuesta. Revisá las reglas de Firestore.'); }
+    finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
+  if (action === 'close-schedule-poll') {
+    button.disabled = true;
+    try { await closeSchedulePoll({ gymId: membership.gymId, pollId: button.dataset.id }); toast('Encuesta cerrada.'); await render(); }
+    catch (error) { toast(error?.message || 'No se pudo cerrar la encuesta.'); }
+    finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
   if (action === 'save-gym') { await updateGymProfile(membership.gymId, { name: document.querySelector('#gym-name').value.trim(), absenceNoticeHours: Number(document.querySelector('#absence-hours').value) }); toast('Configuración guardada.'); render(); }
   if (button.dataset.close !== undefined) modal.close();
 });
