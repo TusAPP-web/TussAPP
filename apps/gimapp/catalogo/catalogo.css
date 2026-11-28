@@ -29,3 +29,29 @@
 .catalog-login .form-message{color:#33483c!important}
 .catalog-login .text-link{color:var(--green-dark)!important}
 .catalog-login .small{color:var(--muted)!important}
+
+
+/* GimAPP · catálogo con la misma identidad visual y límites de superficie */
+.catalog-top{
+  background:#d3e3da;
+  border-bottom:2px solid #9fb8aa;
+}
+.catalog-brand{color:#18352a}
+.catalog-hero{
+  border:2px solid #104d37;
+  box-shadow:0 8px 24px #173d2b25;
+}
+.catalog-login{
+  border:2px solid #8eaa98;
+  background:rgba(255,255,255,.94);
+  box-shadow:0 18px 55px #102f2055;
+}
+.catalog-login .field input,.catalog-login .field select,
+.catalog-login .password-control input{
+  border:1.5px solid #9fb8aa;
+  background:#fff;
+}
+.schedule-options{border:1.5px solid #9fb8aa;background:#f5faf6}
+.schedule-option{background:#e6f1e9;border:1px solid #c0d2c6}
+.privacy-dialog{border:1.5px solid #9fb8aa}
+.privacy-accept{border-top:1.5px solid #9fb8aa}
