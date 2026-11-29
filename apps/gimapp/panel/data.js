@@ -260,11 +260,19 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     if (fromTurnId) transaction.set(sourceCounterRef, { enrolled: Math.max(0, sourceCount - 1), updatedAt: serverTimestamp() }, { merge: true });
     transaction.set(historyRef, { clientUid, actorUid, action: fromTurnId ? 'changed' : 'assigned', fromTurnId: fromTurnId || null, fromTurnLabel: source ? source.day + ' ' + source.start + '–' + source.end + ' · ' + source.discipline : null, turnId, turnLabel: target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline, createdAt: serverTimestamp() });
   });
-  // Solo administradores pueden actualizar publicCatalog según las reglas actuales.
-  // Los demás roles conservan la asignación y el contador interno sin fallar después del commit.
-  const actorTeamSnapshot = await getDoc(doc(db, 'gyms', gymId, 'team', actorUid));
-  const catalogSynced = actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role);
-  if (catalogSynced) await syncPublicCatalogEnrollment(gymId);
+  // La asignación ya quedó confirmada. La sincronización del catálogo público
+  // es secundaria y no debe mostrar un error de operación fallida después del commit.
+  let catalogSynced = false;
+  try {
+    const actorTeamSnapshot = await getDoc(doc(db, 'gyms', gymId, 'team', actorUid));
+    const canSyncCatalog = actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role);
+    if (canSyncCatalog) {
+      await syncPublicCatalogEnrollment(gymId);
+      catalogSynced = true;
+    }
+  } catch (syncError) {
+    console.warn('La asignación se guardó, pero no se pudo sincronizar el catálogo público.', syncError);
+  }
   return { catalogSynced };
 }
 export async function assignClientToTurn(args) { return mutateClientTurn({ ...args, action: 'assign' }); }
