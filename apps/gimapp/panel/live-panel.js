@@ -356,7 +356,7 @@ document.addEventListener('click', async event => {
     const clientUid = document.querySelector('#assignment-client')?.value;
     if (!clientUid) { toast('Elegí un cliente.'); return; }
     button.disabled = true;
-    try { await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId: button.dataset.turn }); modal.close(); expandedTurnId = button.dataset.turn; toast('Cliente asignado y movimiento registrado en su ficha.'); await render(); }
+    try { const result = await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId: button.dataset.turn }); modal.close(); expandedTurnId = button.dataset.turn; toast(result?.catalogSynced === false ? 'Cliente asignado e historial guardado. El catálogo público requiere sincronización por un administrador.' : 'Cliente asignado y movimiento registrado en su ficha.'); await render(); }
     catch (error) { toast(error?.message || 'No se pudo asignar el cliente.'); }
     finally { if (button.isConnected) button.disabled = false; }
     return;
@@ -372,7 +372,7 @@ document.addEventListener('click', async event => {
     const toTurnId = document.querySelector('#change-turn-target')?.value;
     if (!toTurnId) { toast('Elegí el turno destino.'); return; }
     button.disabled = true;
-    try { await changeClientTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, fromTurnId: button.dataset.fromTurn, turnId: toTurnId }); modal.close(); expandedTurnId = button.dataset.fromTurn; toast('Turno cambiado y registrado en la ficha.'); await render(); }
+    try { const result = await changeClientTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, fromTurnId: button.dataset.fromTurn, turnId: toTurnId }); modal.close(); expandedTurnId = button.dataset.fromTurn; toast(result?.catalogSynced === false ? 'Turno cambiado e historial guardado. El catálogo público requiere sincronización por un administrador.' : 'Turno cambiado y registrado en la ficha.'); await render(); }
     catch (error) { toast(error?.message || 'No se pudo cambiar el turno.'); }
     finally { if (button.isConnected) button.disabled = false; }
     return;
@@ -380,7 +380,7 @@ document.addEventListener('click', async event => {
   if (action === 'remove-client-turn') {
     if (!confirm('¿Quitar al cliente de este turno? No se eliminará su ficha ni su historial de asistencias.')) return;
     button.disabled = true;
-    try { await removeClientFromTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, turnId: button.dataset.turn }); expandedTurnId = button.dataset.turn; toast('Cliente quitado del turno; la ficha y las asistencias se conservaron.'); await render(); }
+    try { const result = await removeClientFromTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, turnId: button.dataset.turn }); expandedTurnId = button.dataset.turn; toast(result?.catalogSynced === false ? 'Cliente quitado; ficha e historial conservados. El catálogo público requiere sincronización por un administrador.' : 'Cliente quitado del turno; la ficha y las asistencias se conservaron.'); await render(); }
     catch (error) { toast(error?.message || 'No se pudo quitar al cliente del turno.'); }
     finally { if (button.isConnected) button.disabled = false; }
     return;
