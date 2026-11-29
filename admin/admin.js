@@ -12,11 +12,11 @@ import {
   doc,
   getDoc,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
-import { APP_CONFIG } from '../apps/gimapp/config.js';
+import { ADMIN_FIREBASE_CONFIG } from './firebase-config.js';
 
-// Etapa inicial: se reutiliza el Firebase existente solo para identidad y
-// autorización. No se leen ni modifican documentos de gimnasios o clientes.
-const app = initializeApp(APP_CONFIG.firebase, 'tusapp-admin-portal');
+// TusAPP Admin usa Punto Electro solo para autenticación y autorización.
+// No accede a datos de GimAPP, clientes, gimnasios, turnos ni pagos.
+const app = initializeApp(ADMIN_FIREBASE_CONFIG, 'tusapp-admin-portal');
 const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
@@ -67,7 +67,7 @@ async function verifyPlatformAdmin(user) {
   const adminRef = doc(db, 'platformAdmins', user.uid);
   const adminSnapshot = await getDoc(adminRef);
   if (!adminSnapshot.exists() || adminSnapshot.data().enabled !== true) {
-    throw new Error('La cuenta inició sesión, pero todavía no está habilitada como administrador de TusAPP.');
+    throw new Error('La cuenta inició sesión, pero todavía no está habilitada como administradora de TusAPP.');
   }
   return adminSnapshot.data();
 }
