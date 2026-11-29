@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
@@ -24,6 +25,8 @@ provider.setCustomParameters({ prompt: 'select_account' });
 const loginPanel = document.getElementById('login-panel');
 const dashboardPanel = document.getElementById('dashboard-panel');
 const loginButton = document.getElementById('login-button');
+const emailLoginForm = document.getElementById('email-login-form');
+const emailLoginButton = document.getElementById('email-login-button');
 const logoutButton = document.getElementById('logout-button');
 const feedback = document.getElementById('feedback');
 const dashboardFeedback = document.getElementById('dashboard-feedback');
@@ -47,6 +50,19 @@ function showDashboard(user, adminData) {
     : `Sesión autorizada: ${user.email || 'administrador'}`;
 }
 
+function getLoginErrorMessage(error) {
+  if (error.code === 'auth/account-exists-with-different-credential') {
+    return 'Este correo ya tiene otra forma de acceso. Probá con correo y contraseña.';
+  }
+  if (['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found', 'auth/invalid-email'].includes(error.code)) {
+    return 'Correo o contraseña incorrectos.';
+  }
+  if (error.code === 'auth/too-many-requests') {
+    return 'Firebase bloqueó temporalmente los intentos. Esperá un rato y volvé a probar.';
+  }
+  return 'No se pudo iniciar sesión. Revisá los datos y la configuración de Firebase.';
+}
+
 async function verifyPlatformAdmin(user) {
   const adminRef = doc(db, 'platformAdmins', user.uid);
   const adminSnapshot = await getDoc(adminRef);
@@ -58,14 +74,30 @@ async function verifyPlatformAdmin(user) {
 
 loginButton.addEventListener('click', async () => {
   loginButton.disabled = true;
-  showFeedback('Verificando acceso…');
+  showFeedback('Abriendo el acceso de Google…');
   try {
     await signInWithPopup(auth, provider);
     showFeedback('Sesión iniciada. Comprobando permisos…');
   } catch (error) {
-    showLogin(error.message || 'No se pudo iniciar sesión. Revisá la configuración de acceso.');
+    showLogin(getLoginErrorMessage(error));
   } finally {
     loginButton.disabled = false;
+  }
+});
+
+emailLoginForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const email = document.getElementById('admin-email').value.trim();
+  const password = document.getElementById('admin-password').value;
+  emailLoginButton.disabled = true;
+  showFeedback('Verificando la cuenta…');
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    showFeedback('Sesión iniciada. Comprobando permisos…');
+  } catch (error) {
+    showLogin(getLoginErrorMessage(error));
+  } finally {
+    emailLoginButton.disabled = false;
   }
 });
 
