@@ -259,3 +259,16 @@ button.button.primary:active,.page-content button.button.primary:active,.modal b
 .calendar-cell{border-right:2px solid #91a797;border-bottom:2px solid #91a797}
 .calendar-dayname{color:#354f3d}
 
+
+
+/* GimAPP · ficha de cliente: contenido desplazable y legible en móvil. */
+.client-profile{max-height:65vh;overflow-y:auto;padding-right:4px}
+.client-profile .stat-card{min-width:0}
+.client-profile p{margin:8px 0;font-size:12px;line-height:1.5}
+.client-profile ul{margin:8px 0;padding-left:20px;font-size:12px;line-height:1.6}
+.client-profile .table-wrap{max-width:100%;overflow-x:auto}
+@media(max-width:650px){
+  .client-profile{max-height:68vh}
+  .client-profile .grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .client-profile .stat-value{font-size:16px}
+}

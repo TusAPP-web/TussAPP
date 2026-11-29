@@ -45,6 +45,17 @@ export async function getClients(gymId) {
   return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
 }
 
+export async function getClientAttendance({ gymId, clientUid }) {
+  const { db } = await getFirebaseServices();
+  const snapshot = await getDocs(query(
+    collection(db, 'gyms', gymId, 'attendance'),
+    where('clientUid', '==', clientUid),
+    limit(500),
+  ));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+}
+
 export async function getCashEntries(gymId) {
   const { db } = await getFirebaseServices();
   const snapshot = await getDocs(query(collection(db, 'gyms', gymId, 'cash'), orderBy('date', 'desc'), limit(1000)));
@@ -162,6 +173,7 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
     firstName: request.firstName,
     lastName: request.lastName,
     phone: request.phone,
+    birthDate: request.birthDate || existingClient?.birthDate || null,
     email: request.email || null,
     assignedTurnIds: finalAssignedTurnIds,
     status: 'active',

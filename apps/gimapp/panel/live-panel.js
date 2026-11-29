@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js';
+import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
@@ -78,7 +78,54 @@ function requestsPage() {
     return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>`;
   }).join(''), ['Cliente', 'Contacto', 'Horarios solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`;
 }
-function clientsPage() { return `${heading('Clientes', 'Lista previa con ID, nombre y apellido.')}<section class="card">${state.clients.length ? table(state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td></tr>`).join(''), ['ID', 'Nombre y apellido']) : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`; }
+function clientProfileHtml(client, records) {
+  const fullName = `${client.firstName || ''} ${client.lastName || ''}`.trim();
+  const assignedTurns = (Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [])
+    .map(id => state.catalog.turns.find(turn => turn.id === id))
+    .filter(Boolean);
+  const present = records.filter(item => item.status === 'present').length;
+  const absent = records.filter(item => item.status === 'absent').length;
+  const attendanceRate = records.length ? Math.round(present / records.length * 100) : null;
+  const joined = client.joinedAt?.toDate
+    ? client.joinedAt.toDate().toLocaleDateString('es-AR')
+    : 'No registrado';
+  const birthDate = client.birthDate?.toDate
+    ? client.birthDate.toDate().toLocaleDateString('es-AR')
+    : 'No registrado';
+  const turnLabels = assignedTurns.map(turn => `${turn.day} · ${turn.start}–${turn.end} · ${turn.discipline}`);
+  const history = records.slice(0, 30).map(item => {
+    const turn = state.catalog.turns.find(candidate => candidate.id === item.turnId);
+    const turnLabel = turn ? `${turn.day} · ${turn.start}–${turn.end} · ${turn.discipline}` : (item.turnId || 'Turno no disponible');
+    return `<tr><td>${esc(item.date || '—')}</td><td>${esc(turnLabel)}</td><td><span class="status ${item.status === 'absent' ? 'absent' : ''}">${item.status === 'present' ? 'Presente' : item.status === 'absent' ? 'Ausente' : esc(item.status || '—')}</span></td></tr>`;
+  }).join('');
+  return `<div class="client-profile">
+    <div class="grid two">
+      <div class="stat-card"><div><span class="muted small">ID de cliente</span><div class="stat-value">${esc(client.displayId || client.id)}</div></div></div>
+      <div class="stat-card"><div><span class="muted small">Estado</span><div class="stat-value">${esc(client.status || '—')}</div></div></div>
+    </div>
+    <div class="section-label">Datos personales</div>
+    <p><b>Nombre:</b> ${esc(fullName || 'No registrado')}</p>
+    <p><b>Teléfono:</b> ${esc(client.phone || 'No registrado')}</p>
+    <p><b>Fecha de nacimiento:</b> ${esc(birthDate)}</p>
+    <p><b>Correo:</b> ${esc(client.email || 'No registrado')}</p>
+    <p><b>Fecha de alta:</b> ${esc(joined)}</p>
+    <div class="section-label">Horarios asignados</div>
+    ${turnLabels.length ? `<ul>${turnLabels.map(label => `<li>${esc(label)}</li>`).join('')}</ul>` : '<p class="muted small">No tiene horarios asignados.</p>'}
+    <div class="section-label">Asistencias</div>
+    <div class="grid three">
+      <div class="stat-card"><div><span class="muted small">Presentes</span><div class="stat-value">${present}</div></div></div>
+      <div class="stat-card"><div><span class="muted small">Ausentes</span><div class="stat-value">${absent}</div></div></div>
+      <div class="stat-card"><div><span class="muted small">Asistencia</span><div class="stat-value">${attendanceRate === null ? '—' : attendanceRate + '%'}</div></div></div></div>
+    </div>
+    <div class="section-label">Últimos registros ${records.length ? `(${Math.min(records.length, 30)} de ${records.length})` : ''}</div>
+    ${history ? table(history, ['Fecha', 'Turno', 'Estado']) : '<div class="empty"><strong>Sin asistencias registradas</strong>Cuando se tome asistencia, aparecerá aquí.</div>'}
+  </div>`;
+}
+
+function clientsPage() {
+  return `${heading('Clientes', 'Abrí la ficha de cada cliente para consultar sus datos y asistencias.')}
+    <section class="card">${state.clients.length ? table(state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td><td><button class="button small soft" data-action="client-profile" data-client="${esc(client.clientUid || client.id)}">Ver ficha</button></td></tr>`).join(''), ['ID', 'Nombre y apellido', 'Ficha']) : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
+}
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
 function datePage() { const turns = turnsForDate(selectedDate); return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'Abrí un turno para pasar asistencia.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card">${turns.length ? turns.map(turn => { const clients = state.clients.filter(client => (client.assignedTurnIds || []).includes(turn.id)); return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, Number(turn.capacity) - clients.length)} vacantes</span></div><div class="roster">${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span><button class="button small" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button></div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}</div></div>`; }).join('') : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>'}</section>`; }
 function cashPage() { const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
@@ -208,6 +255,20 @@ document.addEventListener('click', async event => {
     try { await rejectRequest({ gymId: membership.gymId, requestId: button.dataset.id, actorUid: user.uid }); toast('Solicitud rechazada.'); await render(); }
     catch (error) { toast(error?.message || 'No se pudo rechazar la solicitud.'); }
     finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
+  if (action === 'client-profile') {
+    const client = state.clients.find(item => (item.clientUid || item.id) === button.dataset.client);
+    if (!client) { toast('No se encontró la ficha de este cliente.'); return; }
+    button.disabled = true;
+    try {
+      const records = await getClientAttendance({ gymId: membership.gymId, clientUid: client.clientUid || client.id });
+      openModal(`Ficha · ${esc(client.firstName || '')} ${esc(client.lastName || '')}`, clientProfileHtml(client, records), '<button class="button" data-close>Cerrar</button>');
+    } catch (error) {
+      toast(error?.message || 'No se pudo cargar la ficha del cliente.');
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
     return;
   }
   if (action === 'attendance') { await saveAttendance({ gymId: membership.gymId, trainerUid: user.uid, clientUid: button.dataset.client, turnId: button.dataset.turn, date: dateKey(selectedDate), status: button.dataset.status }); toast('Asistencia guardada.'); }
