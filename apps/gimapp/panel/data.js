@@ -239,7 +239,7 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     const assigned = Array.isArray(client.assignedTurnIds) ? [...client.assignedTurnIds] : [];
     const turns = Array.isArray(gymSnapshot.data().scheduleTurns) ? gymSnapshot.data().scheduleTurns : (Array.isArray(catalogSnapshot.data().turns) ? catalogSnapshot.data().turns : []);
     const target = turns.find(item => item.id === turnId);
-    if (!target || !(catalogSnapshot.data().turnIds || []).includes(turnId)) throw new Error('El turno elegido no está publicado o ya no existe.');
+    if (action !== 'remove' && (!target || !(catalogSnapshot.data().turnIds || []).includes(turnId))) throw new Error('El turno elegido no está publicado o ya no existe.');
     const targetCount = Math.max(targetBaseline, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
     const source = fromTurnId ? turns.find(item => item.id === fromTurnId) || null : null;
     const sourceCount = fromTurnId ? Math.max(sourceBaseline, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0) : null;
@@ -247,7 +247,7 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
       if (!assigned.includes(turnId)) throw new Error('El cliente ya no está asignado a ese turno.');
       transaction.update(clientRef, { assignedTurnIds: assigned.filter(id => id !== turnId), updatedAt: serverTimestamp() });
       transaction.set(targetCounterRef, { enrolled: Math.max(0, targetCount - 1), updatedAt: serverTimestamp() }, { merge: true });
-      transaction.set(historyRef, { clientUid, actorUid, action: 'removed', turnId, turnLabel: target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline, createdAt: serverTimestamp() });
+      transaction.set(historyRef, { clientUid, actorUid, action: 'removed', turnId, turnLabel: target ? target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline : 'Turno anterior (' + turnId + ')', createdAt: serverTimestamp() });
       return;
     }
     if (assigned.includes(turnId)) throw new Error('El cliente ya está asignado a este turno.');
