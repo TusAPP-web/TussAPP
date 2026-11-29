@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#131B3D">
+  <title>TusAPP Admin</title>
+  <link rel="icon" href="../assets/logo/tusapp.svg">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/componentes.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header class="admin-header">
+    <a class="admin-brand" href="../index.html">
+      <img src="../assets/logo/tusapp.svg" alt="">
+      <span>Tus<span>APP</span></span>
+      <b>ADMIN</b>
+    </a>
+    <a class="back-link" href="../index.html">Volver a TusAPP</a>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-panel" id="login-panel">
+      <p class="eyebrow">ADMINISTRACIÓN CENTRAL</p>
+      <h1>Tu familia TusAPP, desde un solo lugar.</h1>
+      <p class="intro">Ingresá con la cuenta autorizada para administrar la plataforma.</p>
+      <button class="button button-primary login-button" id="login-button" type="button">Ingresar con Google</button>
+      <p class="feedback" id="feedback" role="status" aria-live="polite">El acceso está restringido a administradores habilitados.</p>
+    </section>
+
+    <section class="admin-panel dashboard" id="dashboard-panel" hidden>
+      <div class="dashboard-heading">
+        <div><p class="eyebrow">CONSOLA TUSAPP</p><h1>Panel de administración</h1><p class="intro" id="admin-welcome">Sesión autorizada.</p></div>
+        <button class="button button-secondary" id="logout-button" type="button">Cerrar sesión</button>
+      </div>
+      <div class="stage-note"><strong>Etapa inicial · Acceso y estructura</strong><p>En esta etapa no se modifican planes, pagos ni datos de las aplicaciones.</p></div>
+      <div class="admin-modules">
+        <article class="module-card"><span class="module-number">01</span><h2>Aplicaciones</h2><p>Registro de las aplicaciones de la familia TusAPP.</p><span class="module-status">Preparación</span></article>
+        <article class="module-card"><span class="module-number">02</span><h2>Planes y accesos</h2><p>Base para administrar Free, Pro y Gold.</p><span class="module-status">Preparación</span></article>
+        <article class="module-card"><span class="module-number">03</span><h2>Pagos</h2><p>Integración futura con un medio de pago.</p><span class="module-status">No conectado</span></article>
+        <article class="module-card"><span class="module-number">04</span><h2>Promociones y regalos</h2><p>Base para habilitar accesos promocionales o por tiempo limitado.</p><span class="module-status">Preparación</span></article>
+      </div>
+      <p class="feedback" id="dashboard-feedback" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+  <footer class="admin-footer"><span>TusAPP · Administración de la familia</span><span>Acceso privado</span></footer>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
