@@ -294,3 +294,17 @@ button.button.primary:active,.page-content button.button.primary:active,.modal b
   .client-whatsapp-button{width:100%;padding:10px;font-size:11px}
   .client-phone{text-align:left}
 }
+
+/* GimAPP: roster expansion, vacant spots and client movement history */
+.roster-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.roster-row{grid-template-columns:minmax(150px,1fr) minmax(250px,auto)}
+.vacant-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.vacant-slot{display:grid;grid-template-columns:25px 1fr;align-items:center;gap:2px 7px;text-align:left;border:1px dashed #8eaf99;border-radius:10px;background:#f5faf6;color:var(--green-dark);padding:10px;font-size:11px;font-weight:700}
+.vacant-slot-mark{grid-row:span 2;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#e1f1e6;font-size:17px}
+.vacant-slot small{font-size:9px;color:var(--muted);font-weight:500}
+.client-movement-history{display:grid;gap:8px}
+.client-movement{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fbfdfb}
+.client-movement b{display:block;font-size:11px}
+.client-movement small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.client-movement p{margin:6px 0 0;font-size:11px;color:var(--muted)}
+@media(max-width:650px){.roster-row{grid-template-columns:1fr;gap:8px}.roster-actions{gap:5px}.roster-actions .button{padding:6px 8px;font-size:10px}.vacant-slots{grid-template-columns:repeat(2,minmax(0,1fr))}}
