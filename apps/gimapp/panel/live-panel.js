@@ -89,6 +89,9 @@ function clientProfileHtml(client, records) {
   const joined = client.joinedAt?.toDate
     ? client.joinedAt.toDate().toLocaleDateString('es-AR')
     : 'No registrado';
+  const birthDate = client.birthDate?.toDate
+    ? client.birthDate.toDate().toLocaleDateString('es-AR')
+    : 'No registrado';
   const turnLabels = assignedTurns.map(turn => `${turn.day} · ${turn.start}–${turn.end} · ${turn.discipline}`);
   const history = records.slice(0, 30).map(item => {
     const turn = state.catalog.turns.find(candidate => candidate.id === item.turnId);
@@ -103,6 +106,7 @@ function clientProfileHtml(client, records) {
     <div class="section-label">Datos personales</div>
     <p><b>Nombre:</b> ${esc(fullName || 'No registrado')}</p>
     <p><b>Teléfono:</b> ${esc(client.phone || 'No registrado')}</p>
+    <p><b>Fecha de nacimiento:</b> ${esc(birthDate)}</p>
     <p><b>Correo:</b> ${esc(client.email || 'No registrado')}</p>
     <p><b>Fecha de alta:</b> ${esc(joined)}</p>
     <div class="section-label">Horarios asignados</div>
@@ -111,7 +115,7 @@ function clientProfileHtml(client, records) {
     <div class="grid three">
       <div class="stat-card"><div><span class="muted small">Presentes</span><div class="stat-value">${present}</div></div></div>
       <div class="stat-card"><div><span class="muted small">Ausentes</span><div class="stat-value">${absent}</div></div></div>
-      <div class="stat-card"><div><span class="muted small">Asistencia</span><div class="stat-value">${attendanceRate === null ? '—' : attendanceRate + '%'}</div></div></div>
+      <div class="stat-card"><div><span class="muted small">Asistencia</span><div class="stat-value">${attendanceRate === null ? '—' : attendanceRate + '%'}</div></div></div></div>
     </div>
     <div class="section-label">Últimos registros ${records.length ? `(${Math.min(records.length, 30)} de ${records.length})` : ''}</div>
     ${history ? table(history, ['Fecha', 'Turno', 'Estado']) : '<div class="empty"><strong>Sin asistencias registradas</strong>Cuando se tome asistencia, aparecerá aquí.</div>'}
