@@ -222,6 +222,15 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
   const historyRef = doc(collection(db, 'gyms', gymId, 'clientAssignmentHistory'));
   const targetCounterRef = doc(db, 'gyms', gymId, 'turnEnrollment', turnId);
   const sourceCounterRef = fromTurnId ? doc(db, 'gyms', gymId, 'turnEnrollment', fromTurnId) : null;
+  // Firestore Web transactions cannot read queries. Read legacy enrollment counts
+  // outside the transaction; the per-turn counter serializes concurrent changes.
+  const targetClientsSnapshot = await getDocs(collection(db, 'gyms', gymId, 'clients'));
+  const targetBaseline = targetClientsSnapshot.docs.filter(item => item.data().status === 'active' && Array.isArray(item.data().assignedTurnIds) && item.data().assignedTurnIds.includes(turnId)).length;
+  let sourceBaseline = 0;
+  if (fromTurnId) {
+    const sourceClientsSnapshot = await getDocs(collection(db, 'gyms', gymId, 'clients'));
+    sourceBaseline = sourceClientsSnapshot.docs.filter(item => item.data().status === 'active' && Array.isArray(item.data().assignedTurnIds) && item.data().assignedTurnIds.includes(fromTurnId)).length;
+  }
   await runTransaction(db, async transaction => {
     const [clientSnapshot, gymSnapshot, catalogSnapshot, targetCounterSnapshot, sourceCounterSnapshot] = await Promise.all([
       transaction.get(clientRef), transaction.get(gymRef), transaction.get(catalogRef),
@@ -234,17 +243,9 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     const turns = Array.isArray(gymSnapshot.data().scheduleTurns) ? gymSnapshot.data().scheduleTurns : (Array.isArray(catalogSnapshot.data().turns) ? catalogSnapshot.data().turns : []);
     const target = turns.find(item => item.id === turnId);
     if (!target || !(catalogSnapshot.data().turnIds || []).includes(turnId)) throw new Error('El turno elegido no está publicado o ya no existe.');
-    const enrolledQuery = query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', turnId));
-    const enrolledSnapshot = await transaction.get(enrolledQuery);
-    const targetCount = Math.max(enrolledSnapshot.docs.filter(item => item.data().status === 'active').length, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
-    let source = null;
-    let sourceCount = null;
-    if (fromTurnId) {
-      source = turns.find(item => item.id === fromTurnId) || null;
-      const sourceQuery = query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', fromTurnId));
-      const sourceSnapshot = await transaction.get(sourceQuery);
-      sourceCount = Math.max(sourceSnapshot.docs.filter(item => item.data().status === 'active').length, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0);
-    }
+    const targetCount = Math.max(targetBaseline, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
+    const source = fromTurnId ? turns.find(item => item.id === fromTurnId) || null : null;
+    const sourceCount = fromTurnId ? Math.max(sourceBaseline, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0) : null;
     if (action === 'remove') {
       if (!assigned.includes(turnId)) throw new Error('El cliente ya no está asignado a ese turno.');
       transaction.update(clientRef, { assignedTurnIds: assigned.filter(id => id !== turnId), updatedAt: serverTimestamp() });
