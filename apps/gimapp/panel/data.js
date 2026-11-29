@@ -9,6 +9,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   Timestamp,
   setDoc,
@@ -203,6 +204,51 @@ export async function saveAttendance({ gymId, trainerUid, clientUid, turnId, dat
   await setDoc(doc(db, 'gyms', gymId, 'attendance', id), { clientUid, trainerUid, turnId, date, status, updatedAt: serverTimestamp() }, { merge: true });
 }
 
+export async function getClientAssignmentHistory({ gymId, clientUid }) {
+  const { db } = await getFirebaseServices();
+  const snapshot = await getDocs(query(collection(db, 'gyms', gymId, 'clientAssignmentHistory'), where('clientUid', '==', clientUid), limit(300)));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
+async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId = null, action }) {
+  const { db } = await getFirebaseServices();
+  const clientRef = doc(db, 'gyms', gymId, 'clients', clientUid);
+  const gymRef = gymDoc(db, gymId);
+  const catalogRef = doc(db, 'publicCatalog', gymId);
+  const historyRef = doc(collection(db, 'gyms', gymId, 'clientAssignmentHistory'));
+  await runTransaction(db, async transaction => {
+    const [clientSnapshot, gymSnapshot, catalogSnapshot] = await Promise.all([transaction.get(clientRef), transaction.get(gymRef), transaction.get(catalogRef)]);
+    if (!clientSnapshot.exists() || clientSnapshot.data().status !== 'active') throw new Error('El cliente no está activo o no existe.');
+    if (!gymSnapshot.exists() || !catalogSnapshot.exists() || catalogSnapshot.data().published !== true) throw new Error('El catálogo no está publicado.');
+    const client = clientSnapshot.data();
+    const assigned = Array.isArray(client.assignedTurnIds) ? [...client.assignedTurnIds] : [];
+    const turns = Array.isArray(gymSnapshot.data().scheduleTurns) ? gymSnapshot.data().scheduleTurns : (Array.isArray(catalogSnapshot.data().turns) ? catalogSnapshot.data().turns : []);
+    const target = turns.find(item => item.id === turnId);
+    if (!target || !(catalogSnapshot.data().turnIds || []).includes(turnId)) throw new Error('El turno elegido no está publicado o ya no existe.');
+    if (action === 'remove') {
+      if (!assigned.includes(turnId)) throw new Error('El cliente ya no está asignado a ese turno.');
+      const next = assigned.filter(id => id !== turnId);
+      transaction.update(clientRef, { assignedTurnIds: next, updatedAt: serverTimestamp() });
+      transaction.set(historyRef, { clientUid, actorUid, action: 'removed', turnId, turnLabel: target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline, createdAt: serverTimestamp() });
+      return;
+    }
+    if (assigned.includes(turnId)) throw new Error('El cliente ya está asignado a este turno.');
+    if (fromTurnId && !assigned.includes(fromTurnId)) throw new Error('El cliente ya no está asignado al turno de origen. Actualizá la pantalla.');
+    const enrolledQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', turnId));
+    const enrolledSnapshot = await transaction.get(enrolledQuery);
+    if (enrolledSnapshot.size >= Number(target.capacity || 0)) throw new Error('Este turno está completo. No se modificó la asignación.');
+    const next = assigned.filter(id => !fromTurnId || id !== fromTurnId);
+    next.push(turnId);
+    transaction.update(clientRef, { assignedTurnIds: [...new Set(next)], updatedAt: serverTimestamp() });
+    const source = fromTurnId ? turns.find(item => item.id === fromTurnId) : null;
+    transaction.set(historyRef, { clientUid, actorUid, action: fromTurnId ? 'changed' : 'assigned', fromTurnId: fromTurnId || null, fromTurnLabel: source ? source.day + ' ' + source.start + '–' + source.end + ' · ' + source.discipline : null, turnId, turnLabel: target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline, createdAt: serverTimestamp() });
+  });
+  await syncPublicCatalogEnrollment(gymId);
+}
+
+export async function assignClientToTurn(args) { return mutateClientTurn({ ...args, action: 'assign' }); }
+export async function changeClientTurn(args) { return mutateClientTurn({ ...args, action: 'change' }); }
+export async function removeClientFromTurn(args) { return mutateClientTurn({ ...args, action: 'remove' }); }
 export async function addCashEntry({ gymId, type, amount, category, note, date, actorUid }) {
   if (!['income', 'expense'].includes(type)) throw new Error('El tipo de movimiento no es válido.');
   const numericAmount = Number(amount);
