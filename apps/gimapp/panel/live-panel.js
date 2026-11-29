@@ -22,11 +22,9 @@ function whatsappEnabled() {
   });
 }
 function clientTurnManagementEnabled() {
-  const plans = [state.gym?.plan, state.gym?.planId, state.gym?.subscriptionPlan, membership?.plan, membership?.planId, membership?.subscriptionPlan];
-  return plans.some(value => {
-    const plan = String(value || '').trim().toLowerCase().replace(/[^a-z]/g, '');
-    return plan.includes('pro') || plan.includes('gold');
-  });
+  // The gym document is the canonical plan source for this membership.
+  const plan = String(state.gym?.plan || '').trim().toLowerCase();
+  return plan === 'pro' || plan === 'gold';
 }
 function whatsappUrl(phone) {
   let digits = String(phone || "").replace(/\D/g, "");
