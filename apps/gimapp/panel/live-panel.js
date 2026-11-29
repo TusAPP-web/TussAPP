@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js';
+import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
@@ -8,7 +8,7 @@ const modal = document.querySelector('#modal');
 const modalContent = document.querySelector('#modal-content');
 const { user, membership } = window.GIMAPP_SESSION;
 const weekDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-let page = 'inicio', month = new Date(), selectedDate = new Date(), state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [] };
+let page = 'inicio', month = new Date(), selectedDate = new Date(), expandedTurnId = null, state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [] };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -109,7 +109,17 @@ function requestsPage() {
     return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>`;
   }).join(''), ['Cliente', 'Contacto', 'Horarios solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`;
 }
-function clientProfileHtml(client, records) {
+function clientAssignmentHistoryHtml(assignmentHistory) {
+  if (!assignmentHistory.length) return '<div class="section-label">Historial de turnos</div><p class="muted small">Todavía no hay movimientos de turnos.</p>';
+  const rows = assignmentHistory.slice(0, 50).map(item => {
+    const when = item.createdAt && item.createdAt.toDate ? item.createdAt.toDate().toLocaleString('es-AR') : 'Fecha no disponible';
+    const action = item.action === 'assigned' ? 'Asignado' : item.action === 'changed' ? 'Cambio de turno' : item.action === 'removed' ? 'Quitado del turno' : item.action === 'attendance' ? (item.status === 'present' ? 'Asistencia: presente' : 'Asistencia: ausente') : item.action;
+    const detail = item.fromTurnLabel ? item.fromTurnLabel + ' → ' + (item.turnLabel || '') : item.turnLabel || item.date || '';
+    return '<article class="client-movement"><b>' + esc(action) + '</b><small>' + esc(when) + '</small><p>' + esc(detail) + '</p></article>';
+  }).join('');
+  return '<div class="section-label">Historial de turnos</div><div class="client-movement-history">' + rows + '</div>';
+}
+function clientProfileHtml(client, records, assignmentHistory = []) {
   const fullName = `${client.firstName || ''} ${client.lastName || ''}`.trim();
   const assignedTurns = (Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [])
     .map(id => state.catalog.turns.find(turn => turn.id === id))
@@ -142,6 +152,7 @@ function clientProfileHtml(client, records) {
     <p><b>Fecha de alta:</b> ${esc(joined)}</p>
     <div class="section-label">Horarios asignados</div>
     ${turnLabels.length ? `<ul>${turnLabels.map(label => `<li>${esc(label)}</li>`).join('')}</ul>` : '<p class="muted small">No tiene horarios asignados.</p>'}
+    ${clientAssignmentHistoryHtml(assignmentHistory)}
     <div class="section-label">Asistencias</div>
     <div class="grid three">
       <div class="stat-card"><div><span class="muted small">Presentes</span><div class="stat-value">${present}</div></div></div>
@@ -171,7 +182,23 @@ function clientsPage() {
     <section class="card client-list-card">${cards ? `<div class="client-list">${cards}</div>` : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
 }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
-function datePage() { const turns = turnsForDate(selectedDate); return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'Abrí un turno para pasar asistencia.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card">${turns.length ? turns.map(turn => { const clients = state.clients.filter(client => (client.assignedTurnIds || []).includes(turn.id)); return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, Number(turn.capacity) - clients.length)} vacantes</span></div><div class="roster">${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span><button class="button small" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button></div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}</div></div>`; }).join('') : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>'}</section>`; }
+function datePage() {
+  const turns = turnsForDate(selectedDate);
+  const title = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate);
+  const cards = turns.map(turn => {
+    const clients = state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(turn.id));
+    const vacancies = Math.max(0, Number(turn.capacity) - clients.length);
+    const open = expandedTurnId === turn.id;
+    const roster = clients.map(client => {
+      const uid = client.clientUid || client.id;
+      const name = (client.firstName || '') + ' ' + (client.lastName || '');
+      return '<div class="roster-row"><span>' + person(name.trim()) + '<small class="roster-id">' + esc(client.displayId || client.id) + '</small></span><div class="roster-actions"><button class="button small" data-action="attendance" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '" data-status="absent">Ausente</button><button class="button small soft" data-action="move-client-turn" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '">Cambiar</button><button class="button small danger" data-action="remove-client-turn" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '">Quitar</button></div></div>';
+    }).join('');
+    const slots = Array.from({ length: vacancies }, (_, index) => '<button class="vacant-slot" type="button" data-action="assign-from-turn" data-turn="' + esc(turn.id) + '" data-slot="' + (index + 1) + '"><span class="vacant-slot-mark">＋</span><span>Vacante ' + (index + 1) + '</span><small>Asignar cliente</small></button>').join('');
+    return '<article class="turn-day"><button class="turn-day-button" type="button" data-action="toggle-turn" data-turn="' + esc(turn.id) + '" aria-expanded="' + open + '"><span class="turn-hour">' + esc(turn.start) + '–' + esc(turn.end) + '</span><span><b>' + esc(turn.discipline) + '</b><small>' + clients.length + ' clientes asignados</small></span><span class="vacancy-count">' + vacancies + ' vacantes</span><span class="turn-chevron">' + (open ? '−' : '＋') + '</span></button>' + (open ? '<div class="roster"><div class="roster-head"><b>Clientes de este turno</b><span>' + clients.length + ' / ' + esc(turn.capacity) + '</span></div>' + (roster || '<p class="small muted">Todavía no hay clientes asignados.</p>') + (slots ? '<div class="vacant-slots">' + slots + '</div>' : '<p class="small muted">No quedan vacantes en este turno.</p>') + '</div>' : '') + '</article>';
+  }).join('');
+  return heading(title, 'Tocá un turno para ver sus clientes y vacantes. Los nombres permanecen ocultos hasta abrirlo.', '<button class="button" data-page="inicio">← Volver</button>') + '<section class="card">' + (turns.length ? cards : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>') + '</section>';
+}
 function cashPage() { const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
 function scheduleRowHtml(turn = {}) {
   const days = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
@@ -306,8 +333,9 @@ document.addEventListener('click', async event => {
     if (!client) { toast('No se encontró la ficha de este cliente.'); return; }
     button.disabled = true;
     try {
-      const records = await getClientAttendance({ gymId: membership.gymId, clientUid: client.clientUid || client.id });
-      openModal(`Ficha · ${esc(client.firstName || '')} ${esc(client.lastName || '')}`, clientProfileHtml(client, records), '<button class="button" data-close>Cerrar</button>');
+      const clientUid = client.clientUid || client.id;
+      const [records, assignmentHistory] = await Promise.all([getClientAttendance({ gymId: membership.gymId, clientUid }), getClientAssignmentHistory({ gymId: membership.gymId, clientUid })]);
+      openModal(`Ficha · ${esc(client.firstName || '')} ${esc(client.lastName || '')}`, clientProfileHtml(client, records, assignmentHistory), '<button class="button" data-close>Cerrar</button>');
     } catch (error) {
       toast(error?.message || 'No se pudo cargar la ficha del cliente.');
     } finally {
@@ -315,7 +343,49 @@ document.addEventListener('click', async event => {
     }
     return;
   }
-  if (action === 'attendance') { await saveAttendance({ gymId: membership.gymId, trainerUid: user.uid, clientUid: button.dataset.client, turnId: button.dataset.turn, date: dateKey(selectedDate), status: button.dataset.status }); toast('Asistencia guardada.'); }
+  if (action === 'toggle-turn') { expandedTurnId = expandedTurnId === button.dataset.turn ? null : button.dataset.turn; render(); return; }
+  if (action === 'assign-from-turn') {
+    const turnId = button.dataset.turn;
+    const eligible = state.clients.filter(client => client.status === 'active' && !(client.assignedTurnIds || []).includes(turnId));
+    if (!eligible.length) { toast('No hay clientes activos disponibles para asignar a este turno.'); return; }
+    const options = eligible.map(client => '<option value="' + esc(client.clientUid || client.id) + '">' + esc((client.firstName || '') + ' ' + (client.lastName || '') + ' · ' + (client.displayId || client.id)) + '</option>').join('');
+    openModal('Asignar cliente a la vacante', '<p class="small muted">Se muestran clientes activos que todavía no están asignados a este turno. Pueden estar asignados a otros turnos.</p><label class="field">Cliente<select id="assignment-client" class="select">' + options + '</select></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="confirm-assign-client" data-turn="' + esc(turnId) + '">Asignar</button>');
+    return;
+  }
+  if (action === 'confirm-assign-client') {
+    const clientUid = document.querySelector('#assignment-client')?.value;
+    if (!clientUid) { toast('Elegí un cliente.'); return; }
+    button.disabled = true;
+    try { await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId: button.dataset.turn }); modal.close(); expandedTurnId = button.dataset.turn; toast('Cliente asignado y movimiento registrado en su ficha.'); await render(); }
+    catch (error) { toast(error?.message || 'No se pudo asignar el cliente.'); }
+    finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
+  if (action === 'move-client-turn') {
+    const clientUid = button.dataset.client, fromTurnId = button.dataset.turn;
+    const choices = state.catalog.turns.filter(turn => turn.id !== fromTurnId).map(turn => '<option value="' + esc(turn.id) + '">' + esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline) + '</option>').join('');
+    if (!choices) { toast('No hay otro turno configurado para cambiar al cliente.'); return; }
+    openModal('Cambiar turno del cliente', '<p class="small muted">El cambio se registra en la ficha del cliente. Si el turno destino está completo, no se modificará nada.</p><label class="field">Nuevo turno<select id="change-turn-target" class="select">' + choices + '</select></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="confirm-change-client-turn" data-client="' + esc(clientUid) + '" data-from-turn="' + esc(fromTurnId) + '">Cambiar turno</button>');
+    return;
+  }
+  if (action === 'confirm-change-client-turn') {
+    const toTurnId = document.querySelector('#change-turn-target')?.value;
+    if (!toTurnId) { toast('Elegí el turno destino.'); return; }
+    button.disabled = true;
+    try { await changeClientTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, fromTurnId: button.dataset.fromTurn, turnId: toTurnId }); modal.close(); expandedTurnId = button.dataset.fromTurn; toast('Turno cambiado y registrado en la ficha.'); await render(); }
+    catch (error) { toast(error?.message || 'No se pudo cambiar el turno.'); }
+    finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
+  if (action === 'remove-client-turn') {
+    if (!confirm('¿Quitar al cliente de este turno? No se eliminará su ficha ni su historial de asistencias.')) return;
+    button.disabled = true;
+    try { await removeClientFromTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, turnId: button.dataset.turn }); expandedTurnId = button.dataset.turn; toast('Cliente quitado del turno; la ficha y las asistencias se conservaron.'); await render(); }
+    catch (error) { toast(error?.message || 'No se pudo quitar al cliente del turno.'); }
+    finally { if (button.isConnected) button.disabled = false; }
+    return;
+  }
+  if (action === 'attendance') { button.disabled = true; try { await saveAttendance({ gymId: membership.gymId, trainerUid: user.uid, clientUid: button.dataset.client, turnId: button.dataset.turn, date: dateKey(selectedDate), status: button.dataset.status }); toast('Asistencia guardada y registrada en la ficha.'); } catch (error) { toast(error?.message || 'No se pudo guardar la asistencia.'); } finally { if (button.isConnected) button.disabled = false; } }
   if (action === 'new-cash') openModal('Registrar movimiento', '<label class="field">Tipo<select id="cash-type" class="select"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></label><label class="field">Importe<input id="cash-amount" type="number" min="1"></label><label class="field">Categoría<input id="cash-category"></label><label class="field">Detalle<input id="cash-note"></label><label class="field">Fecha<input id="cash-date" type="date" value="' + dateKey(new Date()) + '"></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="save-cash">Guardar</button>');
   if (action === 'save-cash') { await addCashEntry({ gymId: membership.gymId, type: document.querySelector('#cash-type').value, amount: document.querySelector('#cash-amount').value, category: document.querySelector('#cash-category').value, note: document.querySelector('#cash-note').value, date: document.querySelector('#cash-date').value, actorUid: user.uid }); modal.close(); toast('Movimiento guardado.'); render(); }
   if (action === 'add-schedule-row') {
