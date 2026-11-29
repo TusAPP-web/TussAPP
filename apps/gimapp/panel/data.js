@@ -263,9 +263,9 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
   // Solo administradores pueden actualizar publicCatalog según las reglas actuales.
   // Los demás roles conservan la asignación y el contador interno sin fallar después del commit.
   const actorTeamSnapshot = await getDoc(doc(db, 'gyms', gymId, 'team', actorUid));
-  if (actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role)) {
-    await syncPublicCatalogEnrollment(gymId);
-  }
+  const catalogSynced = actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role);
+  if (catalogSynced) await syncPublicCatalogEnrollment(gymId);
+  return { catalogSynced };
 }
 export async function assignClientToTurn(args) { return mutateClientTurn({ ...args, action: 'assign' }); }
 export async function changeClientTurn(args) { return mutateClientTurn({ ...args, action: 'change' }); }
