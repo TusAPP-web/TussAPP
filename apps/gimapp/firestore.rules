@@ -174,7 +174,7 @@ service cloud.firestore {
       }
       match /clientAssignmentHistory/{entryId} {
         allow get, list: if attendanceManager(gymId);
-        allow create: if attendanceManager(gymId)
+        allow create: if (attendanceManager(gymId) || (activeMember(gymId) && request.resource.data.action == 'attendance'))
           && request.resource.data.actorUid == request.auth.uid
           && request.resource.data.clientUid is string
           && request.resource.data.action in ['assigned', 'changed', 'removed', 'attendance']
