@@ -16,6 +16,8 @@ Agregar solo el nombre del dominio, sin `https://`, sin ruta `/TussAPP` y sin ba
 
 En Authentication → Sign-in method / Método de acceso, confirmar que **Google** esté habilitado. Mantener como correo de soporte el que corresponda al propietario del proyecto.
 
+El panel también permite iniciar sesión con correo y contraseña de Firebase. Esto sirve para cuentas de GimAPP que ya existían con ese método y evita el conflicto que puede aparecer si se intenta entrar con Google usando el mismo correo.
+
 ## 3. Desplegar la regla Firestore
 
 El archivo `apps/gimapp/firestore.rules` contiene una regla nueva para `platformAdmins/{uid}`. Antes de desplegar, comparar el archivo completo con las reglas actualmente publicadas en el proyecto `gimapp-67719`. No desplegar una versión antigua ni reemplazar reglas recientes por accidente.
@@ -25,10 +27,12 @@ Después de confirmar que el archivo contiene todas las reglas vigentes de GimAP
 ## 4. Obtener el UID de la cuenta administradora
 
 1. Abrir Authentication → Users.
-2. Iniciar sesión una vez desde la página TusAPP Admin con la cuenta Google que será administradora.
-3. Buscar esa cuenta en la lista de usuarios de Authentication y copiar su **UID**.
+2. Abrir la página TusAPP Admin: `https://tusapp-web.github.io/TussAPP/admin/`.
+3. Iniciar sesión con Google o con el correo y contraseña ya registrados en Firebase.
+4. Si todavía no está autorizada, el panel cerrará la sesión, pero Firebase Authentication conservará el usuario creado/iniciado.
+5. Buscar esa cuenta en Authentication → Users y copiar su **UID**.
 
-No usar el correo como ID del documento; el documento debe tener el UID exacto.
+No usar el correo como ID del documento; el documento debe tener el UID exacto. Si Google y correo/contraseña aparecen como cuentas distintas, usar el método que corresponda al usuario que se va a habilitar.
 
 ## 5. Crear el registro autorizado
 
