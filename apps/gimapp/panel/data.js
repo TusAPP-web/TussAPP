@@ -258,7 +258,9 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     }
     if (assigned.includes(turnId)) throw new Error('El cliente ya está asignado a este turno.');
     if (fromTurnId && !assigned.includes(fromTurnId)) throw new Error('El cliente ya no está asignado al turno de origen. Actualizá la pantalla.');
-    if (targetCount >= Number(target.capacity || 0)) throw new Error('Este turno está completo. No se modificó la asignación.');
+    const targetCapacity = Number(target.capacity);
+    if (!Number.isFinite(targetCapacity) || targetCapacity < 1) throw new Error('El turno no tiene una capacidad válida. No se modificó la asignación.');
+    if (targetCount >= targetCapacity) throw new Error('Este turno está completo. No se modificó la asignación.');
     const next = assigned.filter(id => !fromTurnId || id !== fromTurnId);
     next.push(turnId);
     transaction.update(clientRef, { assignedTurnIds: [...new Set(next)], updatedAt: serverTimestamp() });
