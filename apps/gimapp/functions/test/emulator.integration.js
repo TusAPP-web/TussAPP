@@ -335,11 +335,6 @@ async function register(uidToken, gymId) {
     assert.deepEqual(assignedFromPanel.body.result?.assignedTurnIds, ['turn-gold']);
     const assignedClient = await db.doc('gyms/gym-team-gold/clients/client-to-assign').get();
     assert.deepEqual(assignedClient.data()?.assignedTurnIds, ['turn-gold']);
-    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollments/turn-gold').get()).data()?.enrolled, 2);
-    const freeAssignment = await call('assignClientToTurn', freeTeamOwner.idToken, {
-      gymId: 'gym-team-free', clientUid: 'client-to-assign', turnId: 'turn-free',
-    });
-    assert.equal(freeAssignment.body.error?.status, 'FAILED_PRECONDITION', JSON.stringify(freeAssignment.body));
     const attendanceStaff = await authUser('gold-attendance-only@example.test');
     await db.doc('gyms/gym-team-gold/team/' + attendanceStaff.localId).set({
       uid: attendanceStaff.localId, name: 'Asistencia', role: 'staff', active: true,
@@ -353,19 +348,7 @@ async function register(uidToken, gymId) {
       clientUid: 'client-other-turn', firstName: 'No', lastName: 'Asignado',
       assignedTurnIds: ['turn-other'], status: 'active', phone: '3755111111',
     });
-    const attendanceWorkspace = await call('getGymWorkspace', attendanceStaff.idToken, { gymId: 'gym-team-gold' });
-    assert.equal(attendanceWorkspace.status, 200, JSON.stringify(attendanceWorkspace.body));
-    assert.deepEqual(attendanceWorkspace.body.result?.clients?.map(client => client.id), ['client-turn-gold']);
-    assert.equal(attendanceWorkspace.body.result.clients[0].clientUid, 'client-turn-gold',
-      'La lista de asistencia incluye el identificador que usa el registro de asistencia.');
-    assert.deepEqual(attendanceWorkspace.body.result.clients[0].assignedTurnIds, ['turn-gold'],
-      'La lista de asistencia solo incluye turnos asignados al empleado.');
-    assert.equal('phone' in attendanceWorkspace.body.result.clients[0], false, 'El rol de asistencia no recibe datos de contacto.');
-    assert.deepEqual(Object.keys(attendanceWorkspace.body.result.clients[0]).sort(),
-      ['id', 'clientUid', 'displayId', 'firstName', 'lastName', 'status', 'assignedTurnIds'].sort(),
-      'El rol de asistencia solo recibe los campos necesarios para identificar y marcar asistencia.');
-
-    // Ficha de cliente e historial: datos completos solo con permiso de Clientes;
+// Ficha de cliente e historial: datos completos solo con permiso de Clientes;
     // asistencia de empleados limitada a sus turnos asignados.
     await db.doc('gyms/gym-team-gold/attendance/2026-11-27_turn-gold_client-turn-gold').set({
       clientUid: 'client-turn-gold', trainerUid: teamGoldOwner.localId,
@@ -414,7 +397,25 @@ async function register(uidToken, gymId) {
     assert.equal(noAttendanceProfile.body.result?.attendanceAllowed, false);
     assert.deepEqual(noAttendanceProfile.body.result?.attendanceHistory, []);
 
-    for (let i = 1; i <= 5; i++) {
+    console.log('PASS: ficha de cliente, historial y límites de permisos verificados en Emulator.');
+    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollments/turn-gold').get()).data()?.enrolled, 2);
+    const freeAssignment = await call('assignClientToTurn', freeTeamOwner.idToken, {
+      gymId: 'gym-team-free', clientUid: 'client-to-assign', turnId: 'turn-free',
+    });
+    assert.equal(freeAssignment.body.error?.status, 'FAILED_PRECONDITION', JSON.stringify(freeAssignment.body));
+    const attendanceWorkspace = await call('getGymWorkspace', attendanceStaff.idToken, { gymId: 'gym-team-gold' });
+    assert.equal(attendanceWorkspace.status, 200, JSON.stringify(attendanceWorkspace.body));
+    assert.deepEqual(attendanceWorkspace.body.result?.clients?.map(client => client.id), ['client-turn-gold']);
+    assert.equal(attendanceWorkspace.body.result.clients[0].clientUid, 'client-turn-gold',
+      'La lista de asistencia incluye el identificador que usa el registro de asistencia.');
+    assert.deepEqual(attendanceWorkspace.body.result.clients[0].assignedTurnIds, ['turn-gold'],
+      'La lista de asistencia solo incluye turnos asignados al empleado.');
+    assert.equal('phone' in attendanceWorkspace.body.result.clients[0], false, 'El rol de asistencia no recibe datos de contacto.');
+    assert.deepEqual(Object.keys(attendanceWorkspace.body.result.clients[0]).sort(),
+      ['id', 'clientUid', 'displayId', 'firstName', 'lastName', 'status', 'assignedTurnIds'].sort(),
+      'El rol de asistencia solo recibe los campos necesarios para identificar y marcar asistencia.');
+
+        for (let i = 1; i <= 5; i++) {
       const goldInvite = await call('createTeamInvitation', teamGoldOwner.idToken, {
         gymId: 'gym-team-gold', name: 'Gold ' + i, email: 'gold-' + i + '@example.test',
         permissions: { ...basicEmployeePermissions, approveRequests: true, manageSchedule: true, manageClients: true, manageCatalog: true },
