@@ -200,8 +200,12 @@ export async function rejectRequest({ gymId, requestId, actorUid, message = '' }
 export async function saveAttendance({ gymId, trainerUid, clientUid, turnId, date, status }) {
   if (!['present', 'absent'].includes(status)) throw new Error('El estado de asistencia no es válido.');
   const { db } = await getFirebaseServices();
-  const id = `${date}_${turnId}_${clientUid}`;
-  await setDoc(doc(db, 'gyms', gymId, 'attendance', id), { clientUid, trainerUid, turnId, date, status, updatedAt: serverTimestamp() }, { merge: true });
+  const attendanceRef = doc(db, 'gyms', gymId, 'attendance', date + '_' + turnId + '_' + clientUid);
+  const historyRef = doc(collection(db, 'gyms', gymId, 'clientAssignmentHistory'));
+  await runTransaction(db, async transaction => {
+    transaction.set(attendanceRef, { clientUid, trainerUid, turnId, date, status, updatedAt: serverTimestamp() }, { merge: true });
+    transaction.set(historyRef, { clientUid, actorUid: trainerUid, action: 'attendance', turnId, date, status, createdAt: serverTimestamp() });
+  });
 }
 
 export async function getClientAssignmentHistory({ gymId, clientUid }) {
