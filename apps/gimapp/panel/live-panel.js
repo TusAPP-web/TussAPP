@@ -15,33 +15,35 @@ const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).pad
 const initials = name => name.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const person = name => `<span class="person"><span class="avatar">${esc(initials(name))}</span>${esc(name)}</span>`;
 function whatsappEnabled() {
-  const plan = String(state.gym?.plan || membership?.plan || "").trim().toLowerCase();
-  return plan === "pro" || plan === "gold";
+  const plans = [state.gym?.plan, state.gym?.planId, state.gym?.subscriptionPlan, membership?.plan, membership?.planId, membership?.subscriptionPlan];
+  return plans.some(value => {
+    const plan = String(value || "").trim().toLowerCase().replace(/[^a-z]/g, "");
+    return plan.includes("pro") || plan.includes("gold");
+  });
 }
 function whatsappUrl(phone) {
   let digits = String(phone || "").replace(/\D/g, "");
   if (!digits) return "";
   if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.startsWith("54")) {
-    const national = digits.slice(2);
-    return "https://wa.me/54" + (national.startsWith("9") ? national : "9" + national);
-  }
-  if (digits.startsWith("0")) digits = digits.slice(1);
-  if (digits.length === 12) {
+  let national = digits;
+  if (national.startsWith("54")) national = national.slice(2);
+  if (national.startsWith("9")) national = national.slice(1);
+  if (national.startsWith("0")) national = national.slice(1);
+  if (national.length === 12) {
     for (const areaLength of [2, 3, 4]) {
-      if (digits.slice(areaLength, areaLength + 2) === "15") {
-        digits = digits.slice(0, areaLength) + digits.slice(areaLength + 2);
+      if (national.slice(areaLength, areaLength + 2) === "15") {
+        national = national.slice(0, areaLength) + national.slice(areaLength + 2);
         break;
       }
     }
   }
-  if (digits.length === 10) digits = "549" + digits;
-  return digits ? "https://wa.me/" + digits : "";
+  if (national.length !== 10) return "";
+  return "https://wa.me/549" + national;
 }
 function whatsappButton(phone, label = "WhatsApp") {
   const url = whatsappUrl(phone);
   if (!whatsappEnabled() || !url) return esc(phone || "No registrado");
-  return '<a class="client-whatsapp-button" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+  return '<a class="client-whatsapp-button" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" aria-label="Abrir WhatsApp para ' + esc(phone) + '">' + esc(label) + '</a>';
 }
 
 function toast(message) { const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2800); }
@@ -162,7 +164,7 @@ function clientsPage() {
         <span class="client-card-name">${esc(fullName || "Cliente sin nombre")}</span>
         <span class="client-card-hint">Abrir ficha ›</span>
       </button>
-      <div class="client-card-contact">${whatsappEnabled() && phone ? whatsappButton(phone, "WhatsApp · " + phone) : `<span class="client-phone">${esc(phone || "Teléfono no registrado")}</span>`}</div>
+      <div class="client-card-contact">${whatsappEnabled() && phone ? whatsappButton(phone, phone) : `<span class="client-phone">${esc(phone || "Teléfono no registrado")}</span>`}</div>
     </article>`;
   }).join("");
   return `${heading("Clientes", "Tocá el cliente para abrir su ficha. En Pro y Gold, el teléfono permite escribirle por WhatsApp.")}
