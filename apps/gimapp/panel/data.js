@@ -173,6 +173,7 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
     firstName: request.firstName,
     lastName: request.lastName,
     phone: request.phone,
+    birthDate: request.birthDate || existingClient?.birthDate || null,
     email: request.email || null,
     assignedTurnIds: finalAssignedTurnIds,
     status: 'active',
