@@ -228,4 +228,12 @@ service cloud.firestore {
       match /audit/{entryId} { allow read: if administrator(gymId); allow create: if activeMember(gymId); allow update, delete: if false; }
     }
   }
+
+  // TusAPP Admin: lectura únicamente del registro propio y habilitado.
+  // La cuenta administradora se provisiona desde Firebase Console; el cliente no puede editarlo.
+  match /platformAdmins/{uid} {
+    allow get: if signedIn() && request.auth.uid == uid && resource.data.enabled == true;
+    allow list: if false;
+    allow create, update, delete: if false;
+  }
 }
