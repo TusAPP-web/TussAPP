@@ -14,6 +14,35 @@ const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const initials = name => name.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const person = name => `<span class="person"><span class="avatar">${esc(initials(name))}</span>${esc(name)}</span>`;
+function whatsappEnabled() {
+  const plan = String(state.gym?.plan || membership?.plan || "").trim().toLowerCase();
+  return plan === "pro" || plan === "gold";
+}
+function whatsappUrl(phone) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("54")) {
+    const national = digits.slice(2);
+    return "https://wa.me/54" + (national.startsWith("9") ? national : "9" + national);
+  }
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length === 12) {
+    for (const areaLength of [2, 3, 4]) {
+      if (digits.slice(areaLength, areaLength + 2) === "15") {
+        digits = digits.slice(0, areaLength) + digits.slice(areaLength + 2);
+        break;
+      }
+    }
+  }
+  if (digits.length === 10) digits = "549" + digits;
+  return digits ? "https://wa.me/" + digits : "";
+}
+function whatsappButton(phone, label = "WhatsApp") {
+  const url = whatsappUrl(phone);
+  if (!whatsappEnabled() || !url) return esc(phone || "No registrado");
+  return '<a class="client-whatsapp-button" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>';
+}
 
 function toast(message) { const el = document.querySelector('#toast'); el.textContent = message; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 2800); }
 function getOwnCatalogUrl() {
@@ -105,7 +134,7 @@ function clientProfileHtml(client, records) {
     </div>
     <div class="section-label">Datos personales</div>
     <p><b>Nombre:</b> ${esc(fullName || 'No registrado')}</p>
-    <p><b>Teléfono:</b> ${esc(client.phone || 'No registrado')}</p>
+    <p><b>Teléfono:</b> ${whatsappButton(client.phone, client.phone || 'WhatsApp')}</p>
     <p><b>Fecha de nacimiento:</b> ${esc(birthDate)}</p>
     <p><b>Correo:</b> ${esc(client.email || 'No registrado')}</p>
     <p><b>Fecha de alta:</b> ${esc(joined)}</p>
@@ -123,8 +152,21 @@ function clientProfileHtml(client, records) {
 }
 
 function clientsPage() {
-  return `${heading('Clientes', 'Abrí la ficha de cada cliente para consultar sus datos y asistencias.')}
-    <section class="card">${state.clients.length ? table(state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td><td><button class="button small soft" data-action="client-profile" data-client="${esc(client.clientUid || client.id)}">Ver ficha</button></td></tr>`).join(''), ['ID', 'Nombre y apellido', 'Ficha']) : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
+  const cards = state.clients.map(client => {
+    const fullName = `${client.firstName || ""} ${client.lastName || ""}`.trim();
+    const clientId = client.clientUid || client.id;
+    const phone = client.phone || "";
+    return `<article class="client-card">
+      <button type="button" class="client-card-open" data-action="client-profile" data-client="${esc(clientId)}" aria-label="Abrir ficha de ${esc(fullName)}">
+        <span class="client-card-id">${esc(client.displayId || client.id)}</span>
+        <span class="client-card-name">${esc(fullName || "Cliente sin nombre")}</span>
+        <span class="client-card-hint">Abrir ficha ›</span>
+      </button>
+      <div class="client-card-contact">${whatsappEnabled() && phone ? whatsappButton(phone, "WhatsApp · " + phone) : `<span class="client-phone">${esc(phone || "Teléfono no registrado")}</span>`}</div>
+    </article>`;
+  }).join("");
+  return `${heading("Clientes", "Tocá el cliente para abrir su ficha. En Pro y Gold, el teléfono permite escribirle por WhatsApp.")}
+    <section class="card client-list-card">${cards ? `<div class="client-list">${cards}</div>` : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
 }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
 function datePage() { const turns = turnsForDate(selectedDate); return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'Abrí un turno para pasar asistencia.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card">${turns.length ? turns.map(turn => { const clients = state.clients.filter(client => (client.assignedTurnIds || []).includes(turn.id)); return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, Number(turn.capacity) - clients.length)} vacantes</span></div><div class="roster">${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span><button class="button small" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button></div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}</div></div>`; }).join('') : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>'}</section>`; }
