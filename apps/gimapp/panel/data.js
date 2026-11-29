@@ -237,6 +237,14 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     const enrolledQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', turnId));
     const enrolledSnapshot = await transaction.get(enrolledQuery);
     const targetCount = targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : enrolledSnapshot.size;
+    let source = null;
+    let sourceCount = null;
+    if (fromTurnId) {
+      source = turns.find(item => item.id === fromTurnId) || null;
+      const sourceQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', fromTurnId));
+      const sourceSnapshot = await transaction.get(sourceQuery);
+      sourceCount = sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : sourceSnapshot.size;
+    }
     if (action === 'remove') {
       if (!assigned.includes(turnId)) throw new Error('El cliente ya no está asignado a ese turno.');
       transaction.update(clientRef, { assignedTurnIds: assigned.filter(id => id !== turnId), updatedAt: serverTimestamp() });
@@ -251,14 +259,7 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     next.push(turnId);
     transaction.update(clientRef, { assignedTurnIds: [...new Set(next)], updatedAt: serverTimestamp() });
     transaction.set(targetCounterRef, { enrolled: targetCount + 1, updatedAt: serverTimestamp() }, { merge: true });
-    let source = null;
-    if (fromTurnId) {
-      source = turns.find(item => item.id === fromTurnId) || null;
-      const sourceQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', fromTurnId));
-      const sourceSnapshot = await transaction.get(sourceQuery);
-      const sourceCount = sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : sourceSnapshot.size;
-      transaction.set(sourceCounterRef, { enrolled: Math.max(0, sourceCount - 1), updatedAt: serverTimestamp() }, { merge: true });
-    }
+    if (fromTurnId) transaction.set(sourceCounterRef, { enrolled: Math.max(0, sourceCount - 1), updatedAt: serverTimestamp() }, { merge: true });
     transaction.set(historyRef, { clientUid, actorUid, action: fromTurnId ? 'changed' : 'assigned', fromTurnId: fromTurnId || null, fromTurnLabel: source ? source.day + ' ' + source.start + '–' + source.end + ' · ' + source.discipline : null, turnId, turnLabel: target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline, createdAt: serverTimestamp() });
   });
   await syncPublicCatalogEnrollment(gymId);
