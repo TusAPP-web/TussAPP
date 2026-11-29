@@ -29,3 +29,14 @@
 .team-invitation-row:last-child{border-bottom:0}
 .team-invitation-row p{margin:4px 0 0}
 @media(max-width:640px){.team-invitation-row{align-items:flex-start;flex-direction:column}.team-actions .button{flex:1}}
+
+
+/* Ficha individual del cliente: estilos limitados a esta vista. */
+.client-profile-card{margin-bottom:16px}
+.client-profile-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.client-profile-field{display:grid;gap:6px;padding:13px;border:1px solid var(--line);border-radius:10px;background:#fbfdfb;min-width:0}
+.client-profile-field span{font-size:10px;color:var(--muted);font-weight:700}
+.client-profile-field strong{font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.client-attendance-card{margin-bottom:20px}
+@media(max-width:650px){.client-profile-fields{grid-template-columns:1fr 1fr;gap:8px}.client-profile-field{padding:10px}.client-profile-field strong{font-size:12px}}
+@media(max-width:420px){.client-profile-fields{grid-template-columns:1fr}}

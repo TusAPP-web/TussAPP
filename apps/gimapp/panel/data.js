@@ -186,3 +186,7 @@ export async function assignClientToTurn({ gymId, clientUid, turnId }) {
 export async function getGymWorkspace(gymId) {
   return callTeamFunction('getGymWorkspace', { gymId });
 }
+
+export async function getClientProfile({ gymId, clientUid }) {
+  return callTeamFunction('getClientProfile', { gymId, clientUid });
+}

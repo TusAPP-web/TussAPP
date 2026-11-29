@@ -404,3 +404,87 @@ exports.listTeam = onCall(options, async request => {
     };
   });
 });
+
+ 
+// Ficha privada del cliente: datos de perfil e historial de asistencia.
+// La lectura se valida en servidor y conserva el alcance de permisos/turnos.
+exports.getClientProfile = onCall(options, async request => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Iniciá sesión.');
+  const gymId = text(request.data?.gymId, 'el gimnasio', 128);
+  const clientUid = text(request.data?.clientUid, 'el cliente', 128);
+  if (!validId(gymId) || !validId(clientUid)) {
+    throw new HttpsError('invalid-argument', 'El identificador no es válido.');
+  }
+  const uid = request.auth.uid;
+  const [gymSnap, memberSnap, clientSnap] = await Promise.all([
+    db.doc('gyms/' + gymId).get(),
+    db.doc('gyms/' + gymId + '/team/' + uid).get(),
+    db.doc('gyms/' + gymId + '/clients/' + clientUid).get(),
+  ]);
+  if (!gymSnap.exists || gymSnap.data().status !== 'active' ||
+      !memberSnap.exists || memberSnap.data().uid !== uid || memberSnap.data().active !== true) {
+    throw new HttpsError('permission-denied', 'No tenés acceso activo a este gimnasio.');
+  }
+  const gym = gymSnap.data();
+  const member = memberSnap.data();
+  if (member.role !== 'owner' && !planIsActive(gym)) {
+    throw new HttpsError('permission-denied', 'El acceso de empleados requiere un plan Pro o Gold activo.');
+  }
+  const canViewProfile = member.role === 'owner' ||
+    memberHasPermission(member, gym, 'viewClients') ||
+    memberHasPermission(member, gym, 'manageClients');
+  if (!canViewProfile) {
+    throw new HttpsError('permission-denied', 'Tu permiso permite registrar asistencia, pero no consultar la ficha personal del cliente.');
+  }
+  if (!clientSnap.exists) throw new HttpsError('not-found', 'No se encontró este cliente en el gimnasio.');
+  const clientData = clientSnap.data();
+  const storedUid = clientData.clientUid || clientSnap.id;
+  if (storedUid !== clientUid) throw new HttpsError('permission-denied', 'La ficha del cliente no coincide.');
+
+  const toIso = value => value?.toDate?.().toISOString() || (typeof value === 'string' ? value : null);
+  const clientTurnIds = Array.isArray(clientData.assignedTurnIds) ? clientData.assignedTurnIds : [];
+  const assignedTurnIds = Array.isArray(member.assignedTurnIds) ? member.assignedTurnIds : [];
+  const attendanceAdministrator = member.role === 'owner' ||
+    (!member.permissions && ['complete', 'intermediate'].includes(member.role));
+  const attendanceAllowed = member.role === 'owner' ||
+    (planIsActive(gym) && memberHasPermission(member, gym, 'takeAttendance'));
+  let attendanceHistory = [];
+  if (attendanceAllowed) {
+    const snapshot = await db.collection('gyms/' + gymId + '/attendance')
+      .where('clientUid', '==', clientUid).limit(500).get();
+    const turns = Array.isArray(gym.scheduleTurns) ? gym.scheduleTurns : [];
+    const turnById = new Map(turns.map(turn => [turn.id, turn]));
+    attendanceHistory = snapshot.docs.map(item => {
+      const entry = item.data();
+      const turn = turnById.get(entry.turnId);
+      return {
+        id: item.id,
+        date: typeof entry.date === 'string' ? entry.date : '',
+        turnId: typeof entry.turnId === 'string' ? entry.turnId : '',
+        status: entry.status,
+        discipline: turn?.discipline || '',
+        start: turn?.start || '',
+        end: turn?.end || '',
+      };
+    }).filter(entry => ['present', 'absent'].includes(entry.status) &&
+      (attendanceAdministrator || (clientTurnIds.includes(entry.turnId) && assignedTurnIds.includes(entry.turnId))));
+    attendanceHistory.sort((a, b) => b.date.localeCompare(a.date) || b.start.localeCompare(a.start));
+  }
+
+  return {
+    client: {
+      clientUid: storedUid,
+      displayId: clientData.displayId || clientSnap.id,
+      firstName: clientData.firstName || '',
+      lastName: clientData.lastName || '',
+      phone: clientData.phone || '',
+      email: clientData.email || '',
+      birthDate: toIso(clientData.birthDate),
+      status: clientData.status || '',
+      joinedAt: toIso(clientData.joinedAt),
+      assignedTurnIds: clientTurnIds,
+    },
+    attendanceAllowed,
+    attendanceHistory,
+  };
+});

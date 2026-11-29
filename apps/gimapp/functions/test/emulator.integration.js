@@ -364,6 +364,56 @@ async function register(uidToken, gymId) {
     assert.deepEqual(Object.keys(attendanceWorkspace.body.result.clients[0]).sort(),
       ['id', 'clientUid', 'displayId', 'firstName', 'lastName', 'status', 'assignedTurnIds'].sort(),
       'El rol de asistencia solo recibe los campos necesarios para identificar y marcar asistencia.');
+
+    // Ficha de cliente e historial: datos completos solo con permiso de Clientes;
+    // asistencia de empleados limitada a sus turnos asignados.
+    await db.doc('gyms/gym-team-gold/attendance/2026-11-27_turn-gold_client-turn-gold').set({
+      clientUid: 'client-turn-gold', trainerUid: teamGoldOwner.localId,
+      turnId: 'turn-gold', date: '2026-11-27', status: 'present',
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    await db.doc('gyms/gym-team-gold/attendance/2026-11-26_turn-other_client-turn-gold').set({
+      clientUid: 'client-turn-gold', trainerUid: teamGoldOwner.localId,
+      turnId: 'turn-other', date: '2026-11-26', status: 'absent',
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    const ownerClientProfile = await call('getClientProfile', teamGoldOwner.idToken, {
+      gymId: 'gym-team-gold', clientUid: 'client-turn-gold',
+    });
+    assert.equal(ownerClientProfile.status, 200, JSON.stringify(ownerClientProfile.body));
+    assert.equal(ownerClientProfile.body.result?.client?.phone, '3755000000');
+    assert.equal(ownerClientProfile.body.result?.attendanceHistory?.length, 2);
+    assert.deepEqual(ownerClientProfile.body.result.attendanceHistory.map(item => item.status), ['present', 'absent']);
+
+    const profileViewer = await authUser('client-profile-viewer@example.test');
+    await db.doc('gyms/gym-team-gold/team/' + profileViewer.localId).set({
+      uid: profileViewer.localId, name: 'Consulta clientes', role: 'staff', active: true,
+      permissions: { viewClients: true, takeAttendance: true }, assignedTurnIds: ['turn-gold'],
+    });
+    const scopedClientProfile = await call('getClientProfile', profileViewer.idToken, {
+      gymId: 'gym-team-gold', clientUid: 'client-turn-gold',
+    });
+    assert.equal(scopedClientProfile.status, 200, JSON.stringify(scopedClientProfile.body));
+    assert.deepEqual(scopedClientProfile.body.result.attendanceHistory.map(item => item.turnId), ['turn-gold'],
+      'El historial del empleado solo incluye turnos que tiene asignados.');
+    const attendanceOnlyProfile = await call('getClientProfile', attendanceStaff.idToken, {
+      gymId: 'gym-team-gold', clientUid: 'client-turn-gold',
+    });
+    assert.equal(attendanceOnlyProfile.body.error?.status, 'PERMISSION_DENIED',
+      'El permiso de asistencia no habilita la consulta de datos personales de la ficha.');
+
+    const profileReader = await authUser('client-profile-reader@example.test');
+    await db.doc('gyms/gym-team-gold/team/' + profileReader.localId).set({
+      uid: profileReader.localId, name: 'Solo consulta', role: 'staff', active: true,
+      permissions: { viewClients: true }, assignedTurnIds: [],
+    });
+    const noAttendanceProfile = await call('getClientProfile', profileReader.idToken, {
+      gymId: 'gym-team-gold', clientUid: 'client-turn-gold',
+    });
+    assert.equal(noAttendanceProfile.status, 200, JSON.stringify(noAttendanceProfile.body));
+    assert.equal(noAttendanceProfile.body.result?.attendanceAllowed, false);
+    assert.deepEqual(noAttendanceProfile.body.result?.attendanceHistory, []);
+
     for (let i = 1; i <= 5; i++) {
       const goldInvite = await call('createTeamInvitation', teamGoldOwner.idToken, {
         gymId: 'gym-team-gold', name: 'Gold ' + i, email: 'gold-' + i + '@example.test',

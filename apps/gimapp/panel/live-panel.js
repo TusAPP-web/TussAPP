@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getGymWorkspace, getPendingRequests, getPlanRequests, listTeam, rejectRequest, requestPlanChange, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember } from './data.js?v=20261128-calendar-clients-1';
+import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getGymWorkspace, getClientProfile, getPendingRequests, getPlanRequests, listTeam, rejectRequest, requestPlanChange, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember } from './data.js?v=20261128-calendar-clients-1';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#main-nav');
@@ -8,7 +8,7 @@ const modalContent = document.querySelector('#modal-content');
 const { user } = window.GIMAPP_SESSION;
 let membership = window.GIMAPP_SESSION.membership;
 const weekDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-let page = 'inicio', month = new Date(), selectedDate = new Date(), state = { gym: null, catalog: { turns: [] }, requests: [], planRequests: [], clients: [], cash: [], team: { members: [], invitations: [], plan: 'free' } };
+let page = 'inicio', month = new Date(), selectedDate = new Date(), selectedClientUid = null, state = { gym: null, catalog: { turns: [] }, requests: [], planRequests: [], clients: [], clientProfile: null, cash: [], team: { members: [], invitations: [], plan: 'free' } };
 const teamPermissionLabels = [
   ['viewSchedule', 'Ver horarios'],
   ['viewClients', 'Consultar clientes'],
@@ -104,7 +104,37 @@ function home() {
   return `${heading('Inicio', 'Calendario y tareas que necesitan atención')}${tasks}<section class="card calendar-card"><div class="card-head"><h2>Calendario</h2><button class="button small" data-action="today">Hoy</button></div><div class="calendar-toolbar"><div class="switch"><button class="button small" data-action="prev-month">‹</button><button class="button small" data-action="next-month">›</button><strong>${new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(month)}</strong></div></div><div class="calendar-grid">${['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(day => `<div class="calendar-dayname">${day}</div>`).join('')}${cells}</div></section>`;
 }
 function requestsPage() { return `${heading('Solicitudes', 'Revisá los datos y horarios antes de decidir.')}<section class="card"><div class="card-head"><h2>Altas pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => `<tr><td>${person(`${item.firstName} ${item.lastName}`)}</td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${esc((item.requestedTurnIds || []).join(', '))}</td><td>${can('approveRequests') ? `<button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button>` : '<span class="small muted">Solo administración puede resolver solicitudes.</span>'}</td></tr>`).join(''), ['Cliente', 'Contacto', 'Turnos solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`; }
-function clientsPage() { return `${heading('Clientes', 'Clientes registrados y turnos asignados.')}<section class="card">${state.clients.length ? table(state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td><td>${esc(client.status === 'registered' ? 'Registrado, sin turnos' : client.status || '—')}</td><td>${esc((client.assignedTurnIds || []).map(id => { const t = state.catalog.turns.find(x => x.id === id); return t ? `${t.day} ${t.start} · ${t.discipline}` : id; }).join(', ') || 'Sin turnos')}</td></tr>`).join(''), ['ID', 'Nombre y apellido', 'Estado', 'Turnos asignados']) : '<div class="empty"><strong>Aún no hay clientes registrados</strong>Las nuevas cuentas aparecerán aquí automáticamente.</div>'}</section>`; }
+function clientsPage() { const canOpenProfile = can('viewClients') || can('manageClients'); const rows = state.clients.map(client => `<tr><td><b>${esc(client.displayId || client.id)}</b></td><td>${person(`${client.firstName} ${client.lastName}`)}</td><td>${esc(client.status === 'registered' ? 'Registrado, sin turnos' : client.status || '—')}</td><td>${esc((client.assignedTurnIds || []).map(id => { const t = state.catalog.turns.find(x => x.id === id); return t ? `${t.day} ${t.start} · ${t.discipline}` : id; }).join(', ') || 'Sin turnos')}</td>${canOpenProfile ? `<td><button class="button small soft" data-action="open-client-profile" data-client-uid="${esc(client.clientUid || client.id)}">Ver ficha</button></td>` : ''}</tr>`).join(''); const headers = ['ID', 'Nombre y apellido', 'Estado', 'Turnos asignados', ...(canOpenProfile ? ['Ficha'] : [])]; return `${heading('Clientes', 'Clientes registrados y turnos asignados.')}<section class="card">${rows ? table(rows, headers) : '<div class="empty"><strong>Aún no hay clientes registrados</strong>Las nuevas cuentas aparecerán aquí automáticamente.</div>'}</section>`; }
+function profileDate(value) { if (!value) return '—'; const raw = String(value); const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + 'T12:00:00') : new Date(raw); return Number.isNaN(date.getTime()) ? raw : new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium' }).format(date); }
+function clientProfilePage() {
+  const profile = state.clientProfile;
+  if (!profile?.client) return `${heading('Ficha del cliente', 'No se pudo cargar la ficha.', '<button class="button" data-page="clientes">← Volver a Clientes</button>')}<section class="card"><div class="empty"><strong>Ficha no disponible</strong>Volvé a Clientes e intentá abrirla nuevamente.</div></section>`;
+  const client = profile.client;
+  const fullName = `${client.firstName} ${client.lastName}`.trim();
+  const assignedTurns = (client.assignedTurnIds || []).map(id => {
+    const turn = state.catalog.turns.find(item => item.id === id);
+    return turn ? `${turn.day} · ${turn.start}–${turn.end} · ${turn.discipline}` : id;
+  });
+  const history = Array.isArray(profile.attendanceHistory) ? profile.attendanceHistory : [];
+  const rows = history.map(item => {
+    const turnLabel = item.discipline ? `${item.discipline}${item.start ? ` · ${item.start}${item.end ? '–' + item.end : ''}` : ''}` : `Turno ${item.turnId || '—'}`;
+    const label = item.status === 'present' ? 'Presente' : 'Ausente';
+    return `<tr><td>${esc(profileDate(item.date))}</td><td>${esc(turnLabel)}</td><td><span class="status ${item.status === 'absent' ? 'absent' : ''}">${label}</span></td></tr>`;
+  }).join('');
+  const details = [
+    ['Identificación', client.displayId || '—'],
+    ['Estado', client.status === 'active' ? 'Activo' : client.status === 'registered' ? 'Registrado, sin turnos' : client.status || '—'],
+    ['Teléfono', client.phone || '—'],
+    ['Correo electrónico', client.email || '—'],
+    ['Fecha de nacimiento', profileDate(client.birthDate)],
+    ['Fecha de alta', profileDate(client.joinedAt)],
+    ['Turnos asignados', assignedTurns.join(' / ') || 'Sin turnos asignados'],
+  ];
+  return `${heading(esc(fullName || 'Ficha del cliente'), 'Datos del cliente y registro de asistencias.', '<button class="button" data-page="clientes">← Volver a Clientes</button>')}
+    <section class="card client-profile-card"><div class="client-profile-fields">${details.map(([label, value]) => `<div class="client-profile-field"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}</div></section>
+    <section class="card client-attendance-card"><div class="card-head"><h2>Historial de asistencias</h2><span class="status">${history.length} registros</span></div>
+    ${profile.attendanceAllowed ? (rows ? table(rows, ['Fecha', 'Actividad / turno', 'Asistencia']) : '<div class="empty"><strong>Sin asistencias registradas</strong>Cuando se marque presente o ausente en un turno, aparecerá aquí.</div>') : '<div class="notice">Tu permiso actual permite consultar los datos del cliente, pero no el historial de asistencias.</div>'}</section>`;
+}
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return visibleTurns().filter(turn => turn.day === day); }
 function datePage() {
   if (!hasPaidPlan(state.gym)) {
@@ -273,12 +303,13 @@ function view() {
   if (page === 'solicitudes' && !(can('viewRequests') || can('approveRequests'))) page = 'inicio';
   if (page === 'clientes' && !(can('viewClients') || can('manageClients') || can('takeAttendance'))) page = 'inicio';
   if (page === 'fecha' && !(can('viewSchedule') || can('takeAttendance'))) page = 'inicio';
+  if (page === 'ficha-cliente' && !(can('viewClients') || can('manageClients'))) page = 'clientes';
   if (page === 'caja' && !can('manageCash')) page = 'inicio';
   if (page === 'configuracion' && !canManageGym()) page = 'inicio';
   if (['planes', 'equipo'].includes(page) && membership.role !== 'owner') page = 'inicio';
-  return ({ inicio: home, solicitudes: requestsPage, clientes: clientsPage, fecha: datePage, caja: cashPage, configuracion: settingsPage, equipo: teamPage, planes: plansPage }[page] || home)();
+  return ({ inicio: home, solicitudes: requestsPage, clientes: clientsPage, 'ficha-cliente': clientProfilePage, fecha: datePage, caja: cashPage, configuracion: settingsPage, equipo: teamPage, planes: plansPage }[page] || home)();
 }
-async function render() { app.innerHTML = '<div class="empty"><strong>Cargando…</strong></div>'; try { await load(); const content = view(); nav.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page)); app.innerHTML = content; } catch (error) { app.innerHTML = `<div class="empty"><strong>No se pudieron cargar los datos</strong>${esc(error.message)}</div>`; } }
+async function render() { app.innerHTML = '<div class="empty"><strong>Cargando…</strong></div>'; try { await load(); if (page === 'ficha-cliente') { if (!selectedClientUid || !(can('viewClients') || can('manageClients'))) page = 'clientes'; else state.clientProfile = await getClientProfile({ gymId: membership.gymId, clientUid: selectedClientUid }); } const content = view(); nav.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page)); app.innerHTML = content; } catch (error) { app.innerHTML = `<div class="empty"><strong>No se pudieron cargar los datos</strong>${esc(error.message)}</div>`; } }
 
 function showBenefitModal(requiredPlan, feature) {
   const label = requiredPlan === 'gold' ? 'Gold' : 'Pro';
@@ -299,6 +330,7 @@ document.addEventListener('click', async event => {
   if (button.dataset.page) { event.preventDefault(); if (modal.open) modal.close(); page = button.dataset.page; render(); return; }
   if (button.dataset.date) { selectedDate = new Date(`${button.dataset.date}T12:00:00`); page = 'fecha'; render(); return; }
   const action = button.dataset.action;
+  if (action === 'open-client-profile') { if (!(can('viewClients') || can('manageClients'))) { toast('Tu cuenta no tiene permiso para consultar fichas de clientes.'); return; } selectedClientUid = button.dataset.clientUid; if (!selectedClientUid) { toast('No se pudo identificar al cliente.'); return; } page = 'ficha-cliente'; await render(); return; }
 
   if (action === 'create-team-invitation') {
     try {
