@@ -31,7 +31,7 @@ service cloud.firestore {
         && request.resource.data.assignedTurnIds.toSet().size() == request.resource.data.assignedTurnIds.size()
         && exists(/databases/$(database)/documents/publicCatalog/$(gymId))
         && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.published == true
-        && request.resource.data.assignedTurnIds.toSet().difference(resource.data.assignedTurnIds.toSet()).difference(get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.turnIds.toSet()).size() == 0
+        && request.resource.data.assignedTurnIds.toSet().difference(resource.data.get('assignedTurnIds', []).toSet()).difference(get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.turnIds.toSet()).size() == 0
         && request.resource.data.updatedAt is timestamp;
     }
     function activePollClient(gymId) {
