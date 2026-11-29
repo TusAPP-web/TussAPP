@@ -15,6 +15,16 @@ service cloud.firestore {
             || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
     }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
+    function clientAssignmentUpdate(gymId, clientUid) {
+      return attendanceManager(gymId)
+        && resource.data.status == 'active'
+        && resource.data.clientUid == clientUid
+        && request.resource.data.clientUid == clientUid
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTurnIds', 'updatedAt'])
+        && request.resource.data.assignedTurnIds is list
+        && request.resource.data.updatedAt is timestamp;
+    }
     function activePollClient(gymId) {
       return exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
         && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
@@ -158,8 +168,18 @@ service cloud.firestore {
       match /clients/{clientUid} {
         allow get: if clientIsSelf() || attendanceManager(gymId);
         allow list: if attendanceManager(gymId);
-        allow create, update: if administrator(gymId);
+        allow create: if administrator(gymId);
+        allow update: if administrator(gymId) || clientAssignmentUpdate(gymId, clientUid);
         allow delete: if false;
+      }
+      match /clientAssignmentHistory/{entryId} {
+        allow get, list: if attendanceManager(gymId);
+        allow create: if attendanceManager(gymId)
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.clientUid is string
+          && request.resource.data.action in ['assigned', 'changed', 'removed', 'attendance']
+          && request.resource.data.createdAt is timestamp;
+        allow update, delete: if false;
       }
       match /requests/{requestId} {
         allow create: if validInitialClientRequest(gymId, requestId);
