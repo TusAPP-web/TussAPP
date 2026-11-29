@@ -15,8 +15,13 @@ service cloud.firestore {
             || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
     }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
-    function clientAssignmentUpdate(gymId, clientUid) {
+    function premiumClientTurnManagement(gymId) {
       return attendanceManager(gymId)
+        && exists(/databases/$(database)/documents/gyms/$(gymId))
+        && get(/databases/$(database)/documents/gyms/$(gymId)).data.plan in ['pro', 'gold'];
+    }
+    function clientAssignmentUpdate(gymId, clientUid) {
+      return premiumClientTurnManagement(gymId)
         && resource.data.status == 'active'
         && resource.data.clientUid == clientUid
         && request.resource.data.clientUid == clientUid
@@ -178,7 +183,7 @@ service cloud.firestore {
       }
       match /turnEnrollment/{turnId} {
         allow get, list: if attendanceManager(gymId);
-        allow create, update: if attendanceManager(gymId)
+        allow create, update: if premiumClientTurnManagement(gymId)
           && request.resource.data.enrolled is int
           && request.resource.data.enrolled >= 0
           && request.resource.data.keys().hasOnly(['enrolled', 'updatedAt']);
@@ -186,11 +191,14 @@ service cloud.firestore {
       }
       match /clientAssignmentHistory/{entryId} {
         allow get, list: if attendanceManager(gymId);
-        allow create: if (attendanceManager(gymId) || (activeMember(gymId) && request.resource.data.action == 'attendance'))
-          && request.resource.data.actorUid == request.auth.uid
+        allow create: if request.resource.data.actorUid == request.auth.uid
           && request.resource.data.clientUid is string
-          && request.resource.data.action in ['assigned', 'changed', 'removed', 'attendance']
-          && request.resource.data.createdAt is timestamp;
+          && exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.resource.data.clientUid))
+          && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.resource.data.clientUid)).data.clientUid == request.resource.data.clientUid
+          && request.resource.data.createdAt is timestamp
+          && ((request.resource.data.action in ['assigned', 'changed', 'removed']
+              && premiumClientTurnManagement(gymId))
+            || (request.resource.data.action == 'attendance' && attendanceManager(gymId)));
         allow update, delete: if false;
       }
       match /requests/{requestId} {
