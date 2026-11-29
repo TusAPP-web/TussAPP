@@ -178,7 +178,10 @@ service cloud.firestore {
         allow get: if clientIsSelf() || attendanceManager(gymId);
         allow list: if attendanceManager(gymId);
         allow create: if administrator(gymId);
-        allow update: if administrator(gymId) || clientAssignmentUpdate(gymId, clientUid);
+        allow update: if (administrator(gymId)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assignedTurnIds'])
+            || premiumClientTurnManagement(gymId)))
+          || clientAssignmentUpdate(gymId, clientUid);
         allow delete: if false;
       }
       match /turnEnrollment/{turnId} {
