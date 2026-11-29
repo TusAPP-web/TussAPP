@@ -236,14 +236,14 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     if (!target || !(catalogSnapshot.data().turnIds || []).includes(turnId)) throw new Error('El turno elegido no está publicado o ya no existe.');
     const enrolledQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', turnId));
     const enrolledSnapshot = await transaction.get(enrolledQuery);
-    const targetCount = targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : enrolledSnapshot.size;
+    const targetCount = Math.max(enrolledSnapshot.size, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
     let source = null;
     let sourceCount = null;
     if (fromTurnId) {
       source = turns.find(item => item.id === fromTurnId) || null;
       const sourceQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', fromTurnId));
       const sourceSnapshot = await transaction.get(sourceQuery);
-      sourceCount = sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : sourceSnapshot.size;
+      sourceCount = Math.max(sourceSnapshot.size, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0);
     }
     if (action === 'remove') {
       if (!assigned.includes(turnId)) throw new Error('El cliente ya no está asignado a ese turno.');
