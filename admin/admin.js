@@ -60,11 +60,9 @@ loginButton.addEventListener('click', async () => {
   loginButton.disabled = true;
   showFeedback('Verificando acceso…');
   try {
-    const credential = await signInWithPopup(auth, provider);
-    const adminData = await verifyPlatformAdmin(credential.user);
-    showDashboard(credential.user, adminData);
+    await signInWithPopup(auth, provider);
+    showFeedback('Sesión iniciada. Comprobando permisos…');
   } catch (error) {
-    await signOut(auth).catch(() => undefined);
     showLogin(error.message || 'No se pudo iniciar sesión. Revisá la configuración de acceso.');
   } finally {
     loginButton.disabled = false;
