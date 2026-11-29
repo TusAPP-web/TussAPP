@@ -222,12 +222,18 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
   const historyRef = doc(collection(db, 'gyms', gymId, 'clientAssignmentHistory'));
   const targetCounterRef = doc(db, 'gyms', gymId, 'turnEnrollment', turnId);
   const sourceCounterRef = fromTurnId ? doc(db, 'gyms', gymId, 'turnEnrollment', fromTurnId) : null;
-  // Firestore Web transactions cannot read queries. Read legacy enrollment counts
-  // outside the transaction; the per-turn counter serializes concurrent changes.
-  const clientsSnapshot = await getDocs(collection(db, 'gyms', gymId, 'clients'));
-  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => client.status === 'active');
-  const targetBaseline = activeClients.filter(client => Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turnId)).length;
-  const sourceBaseline = fromTurnId ? activeClients.filter(client => Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(fromTurnId)).length : 0;
+  // Firestore Web transactions cannot read queries. Count only clients assigned
+  // to the affected turns; the per-turn counters serialize concurrent changes.
+  const [targetClientsSnapshot, sourceClientsSnapshot] = await Promise.all([
+    getDocs(query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', turnId))),
+    fromTurnId
+      ? getDocs(query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', fromTurnId)))
+      : Promise.resolve(null),
+  ]);
+  const targetBaseline = targetClientsSnapshot.docs.filter(item => item.data().status === 'active').length;
+  const sourceBaseline = sourceClientsSnapshot
+    ? sourceClientsSnapshot.docs.filter(item => item.data().status === 'active').length
+    : 0;
   await runTransaction(db, async transaction => {
     const [clientSnapshot, gymSnapshot, catalogSnapshot, targetCounterSnapshot, sourceCounterSnapshot] = await Promise.all([
       transaction.get(clientRef), transaction.get(gymRef), transaction.get(catalogRef),
