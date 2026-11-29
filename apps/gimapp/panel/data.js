@@ -45,7 +45,7 @@ export async function getClients(gymId) {
   return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
 }
 
-export async function getClientAttendance(gymId, clientUid) {
+export async function getClientAttendance({ gymId, clientUid }) {
   const { db } = await getFirebaseServices();
   const snapshot = await getDocs(query(
     collection(db, 'gyms', gymId, 'attendance'),
