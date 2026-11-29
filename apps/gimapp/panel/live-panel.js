@@ -21,6 +21,13 @@ function whatsappEnabled() {
     return plan.includes("pro") || plan.includes("gold");
   });
 }
+function clientTurnManagementEnabled() {
+  const plans = [state.gym?.plan, state.gym?.planId, state.gym?.subscriptionPlan, membership?.plan, membership?.planId, membership?.subscriptionPlan];
+  return plans.some(value => {
+    const plan = String(value || '').trim().toLowerCase().replace(/[^a-z]/g, '');
+    return plan.includes('pro') || plan.includes('gold');
+  });
+}
 function whatsappUrl(phone) {
   let digits = String(phone || "").replace(/\D/g, "");
   if (!digits) return "";
@@ -183,6 +190,7 @@ function clientsPage() {
 }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
 function datePage() {
+  const manageClientTurns = clientTurnManagementEnabled();
   const turns = turnsForDate(selectedDate);
   const title = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate);
   const cards = turns.map(turn => {
@@ -192,9 +200,9 @@ function datePage() {
     const roster = clients.map(client => {
       const uid = client.clientUid || client.id;
       const name = (client.firstName || '') + ' ' + (client.lastName || '');
-      return '<div class="roster-row"><span>' + person(name.trim()) + '<small class="roster-id">' + esc(client.displayId || client.id) + '</small></span><div class="roster-actions"><button class="button small" data-action="attendance" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '" data-status="absent">Ausente</button><button class="button small soft" data-action="move-client-turn" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '">Cambiar</button><button class="button small danger" data-action="remove-client-turn" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '">Quitar</button></div></div>';
+      return '<div class="roster-row"><span>' + person(name.trim()) + '<small class="roster-id">' + esc(client.displayId || client.id) + '</small></span><div class="roster-actions"><button class="button small" data-action="attendance" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '" data-status="absent">Ausente</button>' + (manageClientTurns ? '<button class="button small soft" data-action="move-client-turn" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '">Cambiar</button><button class="button small danger" data-action="remove-client-turn" data-client="' + esc(uid) + '" data-turn="' + esc(turn.id) + '">Quitar</button>' : '') + '</div></div>';
     }).join('');
-    const slots = Array.from({ length: vacancies }, (_, index) => '<button class="vacant-slot" type="button" data-action="assign-from-turn" data-turn="' + esc(turn.id) + '" data-slot="' + (index + 1) + '"><span class="vacant-slot-mark">＋</span><span>Vacante ' + (index + 1) + '</span><small>Asignar cliente</small></button>').join('');
+    const slots = manageClientTurns ? Array.from({ length: vacancies }, (_, index) => '<button class="vacant-slot" type="button" data-action="assign-from-turn" data-turn="' + esc(turn.id) + '" data-slot="' + (index + 1) + '"><span class="vacant-slot-mark">＋</span><span>Vacante ' + (index + 1) + '</span><small>Asignar cliente</small></button>').join('') : '';
     return '<article class="turn-day"><button class="turn-day-button" type="button" data-action="toggle-turn" data-turn="' + esc(turn.id) + '" aria-expanded="' + open + '"><span class="turn-hour">' + esc(turn.start) + '–' + esc(turn.end) + '</span><span><b>' + esc(turn.discipline) + '</b><small>' + clients.length + ' clientes asignados</small></span><span class="vacancy-count">' + vacancies + ' vacantes</span><span class="turn-chevron">' + (open ? '−' : '＋') + '</span></button>' + (open ? '<div class="roster"><div class="roster-head"><b>Clientes de este turno</b><span>' + clients.length + ' / ' + esc(turn.capacity) + '</span></div>' + (roster || '<p class="small muted">Todavía no hay clientes asignados.</p>') + (slots ? '<div class="vacant-slots">' + slots + '</div>' : '<p class="small muted">No quedan vacantes en este turno.</p>') + '</div>' : '') + '</article>';
   }).join('');
   return heading(title, 'Tocá un turno para ver sus clientes y vacantes. Los nombres permanecen ocultos hasta abrirlo.', '<button class="button" data-page="inicio">← Volver</button>') + '<section class="card">' + (turns.length ? cards : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>') + '</section>';
@@ -345,6 +353,7 @@ document.addEventListener('click', async event => {
   }
   if (action === 'toggle-turn') { expandedTurnId = expandedTurnId === button.dataset.turn ? null : button.dataset.turn; render(); return; }
   if (action === 'assign-from-turn') {
+    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
     const turnId = button.dataset.turn;
     const eligible = state.clients.filter(client => client.status === 'active' && !(client.assignedTurnIds || []).includes(turnId));
     if (!eligible.length) { toast('No hay clientes activos disponibles para asignar a este turno.'); return; }
@@ -353,6 +362,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'confirm-assign-client') {
+    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
     const clientUid = document.querySelector('#assignment-client')?.value;
     if (!clientUid) { toast('Elegí un cliente.'); return; }
     button.disabled = true;
@@ -362,6 +372,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'move-client-turn') {
+    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
     const clientUid = button.dataset.client, fromTurnId = button.dataset.turn;
     const choices = state.catalog.turns.filter(turn => turn.id !== fromTurnId).map(turn => '<option value="' + esc(turn.id) + '">' + esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline) + '</option>').join('');
     if (!choices) { toast('No hay otro turno configurado para cambiar al cliente.'); return; }
@@ -369,6 +380,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'confirm-change-client-turn') {
+    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
     const toTurnId = document.querySelector('#change-turn-target')?.value;
     if (!toTurnId) { toast('Elegí el turno destino.'); return; }
     button.disabled = true;
@@ -378,6 +390,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'remove-client-turn') {
+    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
     if (!confirm('¿Quitar al cliente de este turno? No se eliminará su ficha ni su historial de asistencias.')) return;
     button.disabled = true;
     try { const result = await removeClientFromTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, turnId: button.dataset.turn }); expandedTurnId = button.dataset.turn; toast(result?.catalogSynced === false ? 'Cliente quitado; ficha e historial conservados. El catálogo público requiere sincronización por un administrador.' : 'Cliente quitado del turno; la ficha y las asistencias se conservaron.'); await render(); }
