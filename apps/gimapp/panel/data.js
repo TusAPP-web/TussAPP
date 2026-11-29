@@ -234,16 +234,16 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     const turns = Array.isArray(gymSnapshot.data().scheduleTurns) ? gymSnapshot.data().scheduleTurns : (Array.isArray(catalogSnapshot.data().turns) ? catalogSnapshot.data().turns : []);
     const target = turns.find(item => item.id === turnId);
     if (!target || !(catalogSnapshot.data().turnIds || []).includes(turnId)) throw new Error('El turno elegido no está publicado o ya no existe.');
-    const enrolledQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', turnId));
+    const enrolledQuery = query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', turnId));
     const enrolledSnapshot = await transaction.get(enrolledQuery);
-    const targetCount = Math.max(enrolledSnapshot.size, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
+    const targetCount = Math.max(enrolledSnapshot.docs.filter(item => item.data().status === 'active').length, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
     let source = null;
     let sourceCount = null;
     if (fromTurnId) {
       source = turns.find(item => item.id === fromTurnId) || null;
-      const sourceQuery = query(collection(db, 'gyms', gymId, 'clients'), where('status', '==', 'active'), where('assignedTurnIds', 'array-contains', fromTurnId));
+      const sourceQuery = query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', fromTurnId));
       const sourceSnapshot = await transaction.get(sourceQuery);
-      sourceCount = Math.max(sourceSnapshot.size, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0);
+      sourceCount = Math.max(sourceSnapshot.docs.filter(item => item.data().status === 'active').length, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0);
     }
     if (action === 'remove') {
       if (!assigned.includes(turnId)) throw new Error('El cliente ya no está asignado a ese turno.');
