@@ -260,6 +260,12 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     if (fromTurnId) transaction.set(sourceCounterRef, { enrolled: Math.max(0, sourceCount - 1), updatedAt: serverTimestamp() }, { merge: true });
     transaction.set(historyRef, { clientUid, actorUid, action: fromTurnId ? 'changed' : 'assigned', fromTurnId: fromTurnId || null, fromTurnLabel: source ? source.day + ' ' + source.start + '–' + source.end + ' · ' + source.discipline : null, turnId, turnLabel: target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline, createdAt: serverTimestamp() });
   });
+  // Solo administradores pueden actualizar publicCatalog según las reglas actuales.
+  // Los demás roles conservan la asignación y el contador interno sin fallar después del commit.
+  const actorTeamSnapshot = await getDoc(doc(db, 'gyms', gymId, 'team', actorUid));
+  if (actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role)) {
+    await syncPublicCatalogEnrollment(gymId);
+  }
 }
 export async function assignClientToTurn(args) { return mutateClientTurn({ ...args, action: 'assign' }); }
 export async function changeClientTurn(args) { return mutateClientTurn({ ...args, action: 'change' }); }
