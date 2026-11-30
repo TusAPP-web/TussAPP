@@ -240,12 +240,15 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
       transaction.get(targetCounterRef), sourceCounterRef ? transaction.get(sourceCounterRef) : Promise.resolve(null),
     ]);
     if (!clientSnapshot.exists() || clientSnapshot.data().status !== 'active') throw new Error('El cliente no está activo o no existe.');
-    if (!gymSnapshot.exists() || !catalogSnapshot.exists() || catalogSnapshot.data().published !== true) throw new Error('El catálogo no está publicado.');
+    if (!gymSnapshot.exists()) throw new Error('No se encontró el gimnasio.');
     const client = clientSnapshot.data();
     const assigned = Array.isArray(client.assignedTurnIds) ? [...client.assignedTurnIds] : [];
-    const turns = Array.isArray(gymSnapshot.data().scheduleTurns) ? gymSnapshot.data().scheduleTurns : (Array.isArray(catalogSnapshot.data().turns) ? catalogSnapshot.data().turns : []);
+    const gymData = gymSnapshot.data();
+    const catalogData = catalogSnapshot.exists() ? catalogSnapshot.data() : {};
+    const turns = Array.isArray(gymData.scheduleTurns) ? gymData.scheduleTurns : (Array.isArray(catalogData.turns) ? catalogData.turns : []);
+    const configuredTurnIds = Array.isArray(catalogData.turnIds) ? catalogData.turnIds : turns.map(item => item.id);
     const target = turns.find(item => item.id === turnId);
-    if (action !== 'remove' && (!target || !(catalogSnapshot.data().turnIds || []).includes(turnId))) throw new Error('El turno elegido no está publicado o ya no existe.');
+    if (action !== 'remove' && (!target || !configuredTurnIds.includes(turnId))) throw new Error('El horario elegido ya no está configurado.');
     const targetCount = Math.max(targetBaseline, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
     const source = fromTurnId ? turns.find(item => item.id === fromTurnId) || null : null;
     const sourceCount = fromTurnId ? Math.max(sourceBaseline, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0) : null;
@@ -270,15 +273,17 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
   });
   // La asignación ya quedó confirmada. La sincronización del catálogo público
   // es secundaria y no debe mostrar un error de operación fallida después del commit.
-  let catalogSynced = false;
+  let catalogSynced = true;
   try {
     const actorTeamSnapshot = await getDoc(doc(db, 'gyms', gymId, 'team', actorUid));
     const canSyncCatalog = actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role);
-    if (canSyncCatalog) {
+    const publicCatalogSnapshot = await getDoc(catalogRef);
+    // Si el catálogo no está publicado, la asignación interna no requiere sincronización pública.
+    if (canSyncCatalog && publicCatalogSnapshot.exists() && publicCatalogSnapshot.data().published === true) {
       await syncPublicCatalogEnrollment(gymId);
-      catalogSynced = true;
     }
   } catch (syncError) {
+    catalogSynced = false;
     console.warn('La asignación se guardó, pero no se pudo sincronizar el catálogo público.', syncError);
   }
   return { catalogSynced };
