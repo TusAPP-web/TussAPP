@@ -206,16 +206,16 @@ service cloud.firestore {
           && ((request.resource.data.action == 'assigned'
               && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'fromTurnId', 'fromTurnLabel', 'turnId', 'turnLabel', 'createdAt'])
               && request.resource.data.turnId is string
-              && premiumClientTurnManagement(gymId))
+              && clientAssignmentAllowed(gymId))
             || (request.resource.data.action == 'changed'
               && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'fromTurnId', 'fromTurnLabel', 'turnId', 'turnLabel', 'createdAt'])
               && request.resource.data.fromTurnId is string
               && request.resource.data.turnId is string
-              && premiumClientTurnManagement(gymId))
+              && clientAssignmentAllowed(gymId))
             || (request.resource.data.action == 'removed'
               && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'turnId', 'turnLabel', 'createdAt'])
               && request.resource.data.turnId is string
-              && premiumClientTurnManagement(gymId))
+              && clientAssignmentAllowed(gymId))
             || (request.resource.data.action == 'attendance'
               && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'turnId', 'date', 'status', 'createdAt'])
               && request.resource.data.turnId is string
