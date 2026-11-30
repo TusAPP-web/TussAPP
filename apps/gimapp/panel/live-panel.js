@@ -370,8 +370,8 @@ document.addEventListener('click', async event => {
     if (!turnId || !clientUid) { toast('Elegí un horario configurado.'); return; }
     button.disabled = true;
     try {
-      await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId });
-      modal.close(); toast('Horario asignado y movimiento registrado en la ficha.'); await render();
+      const result = await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId });
+      modal.close(); toast(result?.catalogSynced === false ? 'Horario asignado e historial guardado; falta sincronizar el catálogo público.' : 'Horario asignado y movimiento registrado en la ficha.'); await render();
     } catch (error) { toast(error?.message || 'No se pudo asignar el horario.'); }
     finally { if (button.isConnected) button.disabled = false; }
     return;
@@ -382,8 +382,8 @@ document.addEventListener('click', async event => {
     if (!toTurnId || !fromTurnId || !clientUid) { toast('Elegí el horario nuevo.'); return; }
     button.disabled = true;
     try {
-      await changeClientTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, fromTurnId, turnId: toTurnId });
-      modal.close(); toast('Horario cambiado y movimiento registrado en la ficha.'); await render();
+      const result = await changeClientTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, fromTurnId, turnId: toTurnId });
+      modal.close(); toast(result?.catalogSynced === false ? 'Horario cambiado e historial guardado; falta sincronizar el catálogo público.' : 'Horario cambiado y movimiento registrado en la ficha.'); await render();
     } catch (error) { toast(error?.message || 'No se pudo cambiar el horario.'); }
     finally { if (button.isConnected) button.disabled = false; }
     return;
@@ -393,8 +393,8 @@ document.addEventListener('click', async event => {
     if (!confirm('¿Quitar al cliente de este horario? No se eliminará su ficha ni sus asistencias.')) return;
     button.disabled = true;
     try {
-      await removeClientFromTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId });
-      modal.close(); toast('Cliente quitado del horario; ficha e historial conservados.'); await render();
+      const result = await removeClientFromTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId });
+      modal.close(); toast(result?.catalogSynced === false ? 'Cliente quitado; ficha e historial conservados. Falta sincronizar el catálogo público.' : 'Cliente quitado del horario; ficha e historial conservados.'); await render();
     } catch (error) { toast(error?.message || 'No se pudo quitar el horario.'); }
     finally { if (button.isConnected) button.disabled = false; }
     return;
