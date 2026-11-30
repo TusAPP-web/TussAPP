@@ -127,8 +127,7 @@ function clientAssignmentHistoryHtml(assignmentHistory) {
 function clientProfileHtml(client, records, assignmentHistory = []) {
   const fullName = `${client.firstName || ''} ${client.lastName || ''}`.trim();
   const assignedTurns = (Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [])
-    .map(id => state.catalog.turns.find(turn => turn.id === id))
-    .filter(Boolean);
+    .map(id => state.catalog.turns.find(turn => turn.id === id) || { id, day: 'Turno anterior', start: '', end: '', discipline: 'No figura en la programación actual' });
   const present = records.filter(item => item.status === 'present').length;
   const absent = records.filter(item => item.status === 'absent').length;
   const attendanceRate = records.length ? Math.round(present / records.length * 100) : null;
