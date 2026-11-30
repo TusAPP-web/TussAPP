@@ -9,6 +9,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   Timestamp,
   setDoc,
@@ -199,10 +200,97 @@ export async function rejectRequest({ gymId, requestId, actorUid, message = '' }
 export async function saveAttendance({ gymId, trainerUid, clientUid, turnId, date, status }) {
   if (!['present', 'absent'].includes(status)) throw new Error('El estado de asistencia no es válido.');
   const { db } = await getFirebaseServices();
-  const id = `${date}_${turnId}_${clientUid}`;
-  await setDoc(doc(db, 'gyms', gymId, 'attendance', id), { clientUid, trainerUid, turnId, date, status, updatedAt: serverTimestamp() }, { merge: true });
+  const attendanceRef = doc(db, 'gyms', gymId, 'attendance', date + '_' + turnId + '_' + clientUid);
+  const historyRef = doc(collection(db, 'gyms', gymId, 'clientAssignmentHistory'));
+  await runTransaction(db, async transaction => {
+    transaction.set(attendanceRef, { clientUid, trainerUid, turnId, date, status, updatedAt: serverTimestamp() }, { merge: true });
+    transaction.set(historyRef, { clientUid, actorUid: trainerUid, action: 'attendance', turnId, date, status, createdAt: serverTimestamp() });
+  });
 }
 
+export async function getClientAssignmentHistory({ gymId, clientUid }) {
+  const { db } = await getFirebaseServices();
+  const snapshot = await getDocs(query(collection(db, 'gyms', gymId, 'clientAssignmentHistory'), where('clientUid', '==', clientUid), limit(300)));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() })).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
+async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId = null, action }) {
+  const { db } = await getFirebaseServices();
+  const clientRef = doc(db, 'gyms', gymId, 'clients', clientUid);
+  const gymRef = gymDoc(db, gymId);
+  const catalogRef = doc(db, 'publicCatalog', gymId);
+  const historyRef = doc(collection(db, 'gyms', gymId, 'clientAssignmentHistory'));
+  const targetCounterRef = doc(db, 'gyms', gymId, 'turnEnrollment', turnId);
+  const sourceCounterRef = fromTurnId ? doc(db, 'gyms', gymId, 'turnEnrollment', fromTurnId) : null;
+  // Firestore Web transactions cannot read queries. Count only clients assigned
+  // to the affected turns; the per-turn counters serialize concurrent changes.
+  const [targetClientsSnapshot, sourceClientsSnapshot] = await Promise.all([
+    getDocs(query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', turnId))),
+    fromTurnId
+      ? getDocs(query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', fromTurnId)))
+      : Promise.resolve(null),
+  ]);
+  const targetBaseline = targetClientsSnapshot.docs.filter(item => item.data().status === 'active').length;
+  const sourceBaseline = sourceClientsSnapshot
+    ? sourceClientsSnapshot.docs.filter(item => item.data().status === 'active').length
+    : 0;
+  await runTransaction(db, async transaction => {
+    const [clientSnapshot, gymSnapshot, catalogSnapshot, targetCounterSnapshot, sourceCounterSnapshot] = await Promise.all([
+      transaction.get(clientRef), transaction.get(gymRef), transaction.get(catalogRef),
+      transaction.get(targetCounterRef), sourceCounterRef ? transaction.get(sourceCounterRef) : Promise.resolve(null),
+    ]);
+    if (!clientSnapshot.exists() || clientSnapshot.data().status !== 'active') throw new Error('El cliente no está activo o no existe.');
+    if (!gymSnapshot.exists()) throw new Error('No se encontró el gimnasio.');
+    const client = clientSnapshot.data();
+    const assigned = Array.isArray(client.assignedTurnIds) ? [...client.assignedTurnIds] : [];
+    const gymData = gymSnapshot.data();
+    const catalogData = catalogSnapshot.exists() ? catalogSnapshot.data() : {};
+    const turns = Array.isArray(gymData.scheduleTurns) ? gymData.scheduleTurns : (Array.isArray(catalogData.turns) ? catalogData.turns : []);
+    const configuredTurnIds = Array.isArray(catalogData.turnIds) ? catalogData.turnIds : turns.map(item => item.id);
+    const target = turns.find(item => item.id === turnId);
+    if (action !== 'remove' && (!target || !configuredTurnIds.includes(turnId))) throw new Error('El horario elegido ya no está configurado.');
+    const targetCount = Math.max(targetBaseline, targetCounterSnapshot && targetCounterSnapshot.exists() ? Number(targetCounterSnapshot.data().enrolled || 0) : 0);
+    const source = fromTurnId ? turns.find(item => item.id === fromTurnId) || null : null;
+    const sourceCount = fromTurnId ? Math.max(sourceBaseline, sourceCounterSnapshot && sourceCounterSnapshot.exists() ? Number(sourceCounterSnapshot.data().enrolled || 0) : 0) : null;
+    if (action === 'remove') {
+      if (!assigned.includes(turnId)) throw new Error('El cliente ya no está asignado a ese turno.');
+      transaction.update(clientRef, { assignedTurnIds: assigned.filter(id => id !== turnId), updatedAt: serverTimestamp() });
+      transaction.set(targetCounterRef, { enrolled: Math.max(0, targetCount - 1), updatedAt: serverTimestamp() }, { merge: true });
+      transaction.set(historyRef, { clientUid, actorUid, action: 'removed', turnId, turnLabel: target ? target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline : 'Turno anterior (' + turnId + ')', createdAt: serverTimestamp() });
+      return;
+    }
+    if (assigned.includes(turnId)) throw new Error('El cliente ya está asignado a este turno.');
+    if (fromTurnId && !assigned.includes(fromTurnId)) throw new Error('El cliente ya no está asignado al turno de origen. Actualizá la pantalla.');
+    const targetCapacity = Number(target.capacity);
+    if (!Number.isFinite(targetCapacity) || targetCapacity < 1) throw new Error('El turno no tiene una capacidad válida. No se modificó la asignación.');
+    if (targetCount >= targetCapacity) throw new Error('Este turno está completo. No se modificó la asignación.');
+    const next = assigned.filter(id => !fromTurnId || id !== fromTurnId);
+    next.push(turnId);
+    transaction.update(clientRef, { assignedTurnIds: [...new Set(next)], updatedAt: serverTimestamp() });
+    transaction.set(targetCounterRef, { enrolled: targetCount + 1, updatedAt: serverTimestamp() }, { merge: true });
+    if (fromTurnId) transaction.set(sourceCounterRef, { enrolled: Math.max(0, sourceCount - 1), updatedAt: serverTimestamp() }, { merge: true });
+    transaction.set(historyRef, { clientUid, actorUid, action: fromTurnId ? 'changed' : 'assigned', fromTurnId: fromTurnId || null, fromTurnLabel: source ? source.day + ' ' + source.start + '–' + source.end + ' · ' + source.discipline : null, turnId, turnLabel: target.day + ' ' + target.start + '–' + target.end + ' · ' + target.discipline, createdAt: serverTimestamp() });
+  });
+  // La asignación ya quedó confirmada. La sincronización del catálogo público
+  // es secundaria y no debe mostrar un error de operación fallida después del commit.
+  let catalogSynced = true;
+  try {
+    const actorTeamSnapshot = await getDoc(doc(db, 'gyms', gymId, 'team', actorUid));
+    const canSyncCatalog = actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role);
+    const publicCatalogSnapshot = await getDoc(catalogRef);
+    // Si el catálogo no está publicado, la asignación interna no requiere sincronización pública.
+    if (canSyncCatalog && publicCatalogSnapshot.exists() && publicCatalogSnapshot.data().published === true) {
+      await syncPublicCatalogEnrollment(gymId);
+    }
+  } catch (syncError) {
+    catalogSynced = false;
+    console.warn('La asignación se guardó, pero no se pudo sincronizar el catálogo público.', syncError);
+  }
+  return { catalogSynced };
+}
+export async function assignClientToTurn(args) { return mutateClientTurn({ ...args, action: 'assign' }); }
+export async function changeClientTurn(args) { return mutateClientTurn({ ...args, action: 'change' }); }
+export async function removeClientFromTurn(args) { return mutateClientTurn({ ...args, action: 'remove' }); }
 export async function addCashEntry({ gymId, type, amount, category, note, date, actorUid }) {
   if (!['income', 'expense'].includes(type)) throw new Error('El tipo de movimiento no es válido.');
   const numericAmount = Number(amount);

@@ -15,6 +15,28 @@ service cloud.firestore {
             || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
     }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
+    function premiumClientTurnManagement(gymId) {
+      return attendanceManager(gymId)
+        && exists(/databases/$(database)/documents/gyms/$(gymId))
+        && get(/databases/$(database)/documents/gyms/$(gymId)).data.plan in ['pro', 'gold'];
+    }
+    function clientAssignmentAllowed(gymId) {
+      return administrator(gymId) || premiumClientTurnManagement(gymId);
+    }
+    function clientAssignmentUpdate(gymId, clientUid) {
+      return clientAssignmentAllowed(gymId)
+        && resource.data.status == 'active'
+        && resource.data.clientUid == clientUid
+        && request.resource.data.clientUid == clientUid
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedTurnIds', 'updatedAt'])
+        && request.resource.data.assignedTurnIds is list
+        && request.resource.data.assignedTurnIds.toSet().size() == request.resource.data.assignedTurnIds.size()
+        && exists(/databases/$(database)/documents/publicCatalog/$(gymId))
+        && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.turnIds is list
+        && request.resource.data.assignedTurnIds.toSet().difference(resource.data.get('assignedTurnIds', []).toSet()).difference(get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.turnIds.toSet()).size() == 0
+        && request.resource.data.updatedAt is timestamp;
+    }
     function activePollClient(gymId) {
       return exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid))
         && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.auth.uid)).data.clientUid == request.auth.uid
@@ -158,8 +180,49 @@ service cloud.firestore {
       match /clients/{clientUid} {
         allow get: if clientIsSelf() || attendanceManager(gymId);
         allow list: if attendanceManager(gymId);
-        allow create, update: if administrator(gymId);
+        allow create: if administrator(gymId);
+        allow update: if (administrator(gymId)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['assignedTurnIds'])
+            || premiumClientTurnManagement(gymId)))
+          || clientAssignmentUpdate(gymId, clientUid);
         allow delete: if false;
+      }
+      match /turnEnrollment/{turnId} {
+        allow get, list: if attendanceManager(gymId);
+        allow create, update: if clientAssignmentAllowed(gymId)
+          && request.resource.data.enrolled is int
+          && request.resource.data.enrolled >= 0
+          && request.resource.data.updatedAt is timestamp
+          && request.resource.data.keys().hasOnly(['enrolled', 'updatedAt']);
+        allow delete: if false;
+      }
+      match /clientAssignmentHistory/{entryId} {
+        allow get, list: if attendanceManager(gymId);
+        allow create: if request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.clientUid is string
+          && exists(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.resource.data.clientUid))
+          && get(/databases/$(database)/documents/gyms/$(gymId)/clients/$(request.resource.data.clientUid)).data.clientUid == request.resource.data.clientUid
+          && request.resource.data.createdAt is timestamp
+          && ((request.resource.data.action == 'assigned'
+              && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'fromTurnId', 'fromTurnLabel', 'turnId', 'turnLabel', 'createdAt'])
+              && request.resource.data.turnId is string
+              && clientAssignmentAllowed(gymId))
+            || (request.resource.data.action == 'changed'
+              && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'fromTurnId', 'fromTurnLabel', 'turnId', 'turnLabel', 'createdAt'])
+              && request.resource.data.fromTurnId is string
+              && request.resource.data.turnId is string
+              && clientAssignmentAllowed(gymId))
+            || (request.resource.data.action == 'removed'
+              && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'turnId', 'turnLabel', 'createdAt'])
+              && request.resource.data.turnId is string
+              && clientAssignmentAllowed(gymId))
+            || (request.resource.data.action == 'attendance'
+              && request.resource.data.keys().hasOnly(['clientUid', 'actorUid', 'action', 'turnId', 'date', 'status', 'createdAt'])
+              && request.resource.data.turnId is string
+              && request.resource.data.date is string
+              && request.resource.data.status in ['present', 'absent']
+              && attendanceManager(gymId)));
+        allow update, delete: if false;
       }
       match /requests/{requestId} {
         allow create: if validInitialClientRequest(gymId, requestId);
@@ -236,4 +299,5 @@ service cloud.firestore {
     allow list: if false;
     allow create, update, delete: if false;
   }
+
 }
