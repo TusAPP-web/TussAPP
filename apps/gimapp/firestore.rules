@@ -20,8 +20,11 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/gyms/$(gymId))
         && get(/databases/$(database)/documents/gyms/$(gymId)).data.plan in ['pro', 'gold'];
     }
+    function clientAssignmentAllowed(gymId) {
+      return administrator(gymId) || premiumClientTurnManagement(gymId);
+    }
     function clientAssignmentUpdate(gymId, clientUid) {
-      return premiumClientTurnManagement(gymId)
+      return clientAssignmentAllowed(gymId)
         && resource.data.status == 'active'
         && resource.data.clientUid == clientUid
         && request.resource.data.clientUid == clientUid
@@ -30,7 +33,7 @@ service cloud.firestore {
         && request.resource.data.assignedTurnIds is list
         && request.resource.data.assignedTurnIds.toSet().size() == request.resource.data.assignedTurnIds.size()
         && exists(/databases/$(database)/documents/publicCatalog/$(gymId))
-        && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.published == true
+        && get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.turnIds is list
         && request.resource.data.assignedTurnIds.toSet().difference(resource.data.get('assignedTurnIds', []).toSet()).difference(get(/databases/$(database)/documents/publicCatalog/$(gymId)).data.turnIds.toSet()).size() == 0
         && request.resource.data.updatedAt is timestamp;
     }
@@ -186,7 +189,7 @@ service cloud.firestore {
       }
       match /turnEnrollment/{turnId} {
         allow get, list: if attendanceManager(gymId);
-        allow create, update: if premiumClientTurnManagement(gymId)
+        allow create, update: if clientAssignmentAllowed(gymId)
           && request.resource.data.enrolled is int
           && request.resource.data.enrolled >= 0
           && request.resource.data.updatedAt is timestamp
