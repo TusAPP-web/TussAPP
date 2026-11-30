@@ -278,9 +278,13 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
     const actorTeamSnapshot = await getDoc(doc(db, 'gyms', gymId, 'team', actorUid));
     const canSyncCatalog = actorTeamSnapshot.exists() && ['owner', 'complete'].includes(actorTeamSnapshot.data().role);
     const publicCatalogSnapshot = await getDoc(catalogRef);
-    // Si el catálogo no está publicado, la asignación interna no requiere sincronización pública.
-    if (canSyncCatalog && publicCatalogSnapshot.exists() && publicCatalogSnapshot.data().published === true) {
-      await syncPublicCatalogEnrollment(gymId);
+    // Si está publicado, solo el rol autorizado puede completar la sincronización.
+    if (publicCatalogSnapshot.exists() && publicCatalogSnapshot.data().published === true) {
+      catalogSynced = false;
+      if (canSyncCatalog) {
+        await syncPublicCatalogEnrollment(gymId);
+        catalogSynced = true;
+      }
     }
   } catch (syncError) {
     catalogSynced = false;
