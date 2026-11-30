@@ -126,8 +126,11 @@ function clientAssignmentHistoryHtml(assignmentHistory) {
 }
 function clientProfileHtml(client, records, assignmentHistory = []) {
   const fullName = `${client.firstName || ''} ${client.lastName || ''}`.trim();
-  const assignedTurns = (Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [])
-    .map(id => state.catalog.turns.find(turn => turn.id === id) || { id, day: 'Turno anterior', start: '', end: '', discipline: 'No figura en la programación actual' });
+  const configuredTurns = Array.isArray(state.gym?.scheduleTurns) ? state.gym.scheduleTurns : state.catalog.turns;
+  const assignedIds = Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [];
+  const availableTurns = configuredTurns.filter(turn => turn && turn.id && !assignedIds.includes(turn.id));
+  const assignedTurns = assignedIds
+    .map(id => configuredTurns.find(turn => turn.id === id) || { id, day: 'Turno anterior', start: '', end: '', discipline: 'No figura en la programación actual' });
   const present = records.filter(item => item.status === 'present').length;
   const absent = records.filter(item => item.status === 'absent').length;
   const attendanceRate = records.length ? Math.round(present / records.length * 100) : null;
@@ -155,11 +158,8 @@ function clientProfileHtml(client, records, assignmentHistory = []) {
     <p><b>Correo:</b> ${esc(client.email || 'No registrado')}</p>
     <p><b>Fecha de alta:</b> ${esc(joined)}</p>
     <div class="section-label">Horarios asignados</div>
-    ${turnLabels.length ? `<ul class="client-profile-turn-list">${assignedTurns.map(turn => `<li><span>${esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline)}</span><button class="button small danger" data-action="profile-remove-turn" data-client="${esc(client.clientUid || client.id)}" data-turn="${esc(turn.id)}">Quitar</button><button class="button small soft" data-action="profile-change-turn" data-client="${esc(client.clientUid || client.id)}" data-from-turn="${esc(turn.id)}">Cambiar</button></li>`).join('')}</ul>` : '<p class="muted small">No tiene horarios asignados.</p>'}
+    ${turnLabels.length ? `<ul class="client-profile-turn-list">${assignedTurns.map(turn => `<li><span>${esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline)}</span><button class="button small danger" data-action="profile-remove-turn" data-client="${esc(client.clientUid || client.id)}" data-turn="${esc(turn.id)}">Quitar</button>${availableTurns.length ? `<button class="button small soft" data-action="profile-change-turn" data-client="${esc(client.clientUid || client.id)}" data-from-turn="${esc(turn.id)}">Cambiar</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">No tiene horarios asignados.</p>'}
     ${client.status === 'active' ? (() => {
-      const configuredTurns = Array.isArray(state.gym?.scheduleTurns) ? state.gym.scheduleTurns : state.catalog.turns;
-      const assignedIds = Array.isArray(client.assignedTurnIds) ? client.assignedTurnIds : [];
-      const availableTurns = configuredTurns.filter(turn => turn && turn.id && !assignedIds.includes(turn.id));
       const options = availableTurns.map(turn => `<option value="${esc(turn.id)}">${esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline)}</option>`).join('');
       return availableTurns.length ? `<div class="client-profile-assign"><label class="field">Horario configurado<select id="profile-turn-select" class="select">${options}</select></label><button class="button primary small" data-action="profile-assign-turn" data-client="${esc(client.clientUid || client.id)}">Asignar horario</button></div>` : '<p class="muted small">No hay otros horarios configurados disponibles para asignar.</p>';
     })() : ''}
