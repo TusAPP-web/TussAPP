@@ -37,6 +37,9 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: node --input-type=module --check < ../admin.js
+      - run: node --input-type=module --check < ../../apps/gimapp/panel/data.js
+      - run: node --input-type=module --check < ../../apps/gimapp/panel/live-panel.js
+      - run: node --input-type=module --check < ../../apps/gimapp/panel/app.js
       - run: npm run lint
 
   validate-gimapp-plan-rules:
