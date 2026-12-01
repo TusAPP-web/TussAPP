@@ -166,7 +166,7 @@ exports.assignClientToTurn = onCall(options, async (request) => {
     const paid = ['pro', 'gold'].includes(gym.plan) && (!expiry || expiry.toMillis() > Date.now());
     const allowed = team.role === 'owner' ||
       (!team.permissions && team.role === 'complete') ||
-      team.permissions?.manageClients === true;
+      (paid && gym.plan === 'gold' && team.permissions?.manageClients === true);
     if (!allowed) throw new HttpsError('permission-denied', 'Tu cuenta no tiene permiso para asignar clientes.');
     // En FREE el dueño puede asignar desde la ficha; el calendario sigue bloqueado por la interfaz.
     if (!paid && team.role !== 'owner') throw new HttpsError('failed-precondition', 'La gestión de equipo requiere Pro o Gold.');
