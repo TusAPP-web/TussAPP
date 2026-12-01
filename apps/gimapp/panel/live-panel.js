@@ -14,6 +14,10 @@ const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const initials = name => name.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const person = name => `<span class="person"><span class="avatar">${esc(initials(name))}</span>${esc(name)}</span>`;
+function isActiveClient(client) {
+  const status = String(client?.status ?? '').trim().toLocaleLowerCase('es-AR');
+  return !status || ['active', 'activo', 'enabled', 'habilitado'].includes(status);
+}
 function whatsappEnabled() {
   const plans = [state.gym?.plan, state.gym?.planId, state.gym?.subscriptionPlan, membership?.plan, membership?.planId, membership?.subscriptionPlan];
   return plans.some(value => {
@@ -102,13 +106,13 @@ async function load() {
 
 function home() {
   const tasks = state.requests.length ? `<section class="card home-tasks"><div class="card-head"><h2>Tareas pendientes</h2><span class="status pending">${state.requests.length} pendientes</span></div>${state.requests.map(item => `<div class="task-item"><span class="task-icon">✳</span><div><b>Solicitud de ${esc(`${item.firstName} ${item.lastName}`)}</b><p>Esperando revisión.</p><a href="#" data-page="solicitudes">Revisar →</a></div></div>`).join('')}</section>` : '';
-  return `<div class="page-heading home-page-heading"><div><h1>Inicio</h1></div></div>${tasks}${calendarViewHtml({ month, turns: state.catalog.turns, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
+  return `<div class="page-heading home-page-heading"><div><h1>Inicio</h1></div></div>${tasks}${calendarViewHtml({ month, turns: state.catalog.turns, clients: state.clients, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
 }
 function requestTurnSummary(item) {
   const labels = (item.requestedTurnIds || []).map(id => {
     const turn = state.catalog.turns.find(candidate => candidate.id === id);
     if (!turn) return id;
-    const enrolled = state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(id)).length;
+    const enrolled = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(id)).length;
     const isFull = enrolled >= Number(turn.capacity);
     const waitingCount = isFull ? state.requests.filter(request => (request.requestedTurnIds || []).includes(id)).length : 0;
     return `${turn.day} ${turn.start}–${turn.end} · ${turn.discipline}${isFull ? ' · LISTA DE ESPERA (' + waitingCount + ')' : ''}`;
@@ -166,7 +170,7 @@ function clientProfileHtml(client, records, assignmentHistory = []) {
     <p><b>Fecha de alta:</b> ${esc(joined)}</p>
     <div class="section-label">Horarios asignados</div>
     ${turnLabels.length ? `<ul class="client-profile-turn-list">${assignedTurns.map(turn => `<li><span>${esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline)}</span><button class="button small danger" data-action="profile-remove-turn" data-client="${esc(client.clientUid || client.id)}" data-turn="${esc(turn.id)}">Quitar</button>${availableTurns.length ? `<button class="button small soft" data-action="profile-change-turn" data-client="${esc(client.clientUid || client.id)}" data-from-turn="${esc(turn.id)}">Cambiar</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">No tiene horarios asignados.</p>'}
-    ${client.status === 'active' ? (() => {
+    ${isActiveClient(client) ? (() => {
       const options = availableTurns.map(turn => `<option value="${esc(turn.id)}">${esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline)}</option>`).join('');
       return availableTurns.length ? `<div class="client-profile-assign"><label class="field">Horario configurado<select id="profile-turn-select" class="select">${options}</select></label><button class="button primary small" data-action="profile-assign-turn" data-client="${esc(client.clientUid || client.id)}">Asignar horario</button></div>` : '<p class="muted small">No hay otros horarios configurados disponibles para asignar.</p>';
     })() : ''}
@@ -205,7 +209,7 @@ function datePage() {
   const turns = turnsForDate(selectedDate);
   const title = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate);
   const cards = turns.map(turn => {
-    const clients = state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(turn.id));
+    const clients = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turn.id));
     const capacity = Math.max(0, Number(turn.capacity) || 0);
     const vacancies = Math.max(0, capacity - clients.length);
     const open = expandedTurnId === turn.id;
@@ -223,7 +227,7 @@ function datePage() {
         : vacancies > 0
           ? ''
           : '<p class="small muted">No quedan vacantes en este turno.</p>';
-    return '<article class="turn-day"><button class="turn-day-button" type="button" data-action="toggle-turn" data-turn="' + esc(turn.id) + '" aria-expanded="' + open + '"><span class="turn-hour">' + esc(turn.start) + '–' + esc(turn.end) + '</span><span><b>' + esc(turn.discipline) + '</b><small>' + clients.length + ' clientes asignados</small></span><span class="vacancy-count">' + vacancies + ' vacantes</span><span class="turn-chevron">' + (open ? '−' : '＋') + '</span></button>' + (open ? '<div class="roster"><div class="roster-head"><b>Clientes de este turno</b><span>' + clients.length + ' / ' + esc(capacity) + '</span></div>' + (roster || '<p class="small muted">Todavía no hay clientes asignados.</p>') + (slots ? '<div class="vacant-slots">' + slots + '</div>' : vacancyMessage) + '</div>' : '') + '</article>';
+    return '<article class="turn-day"><button class="turn-day-button" type="button" data-action="toggle-turn" data-turn="' + esc(turn.id) + '" aria-expanded="' + open + '"><span class="turn-hour">' + esc(turn.start) + '–' + esc(turn.end) + '</span><span><b>' + esc(turn.discipline) + '</b><small>' + clients.length + ' clientes asignados</small></span><span class="vacancy-count">' + vacancies + ' vacantes</span><span class="turn-chevron">' + (open ? '−' : '＋') + '</span></button>' + (open ? '<div class="roster"><div class="roster-head"><b>Clientes de este turno</b><span>' + clients.length + ' / ' + esc(capacity) + '</span></div>' + (clients.length > capacity ? '<p class="small status absent">ATENCIÓN: cupo excedido (' + clients.length + ' / ' + capacity + '). No se pueden asignar más clientes hasta liberar lugares.</p>' : '') + (roster || '<p class="small muted">Todavía no hay clientes asignados.</p>') + (slots ? '<div class="vacant-slots">' + slots + '</div>' : vacancyMessage) + '</div>' : '') + '</article>';
   }).join('');
   return heading(title, 'Tocá un turno para ver sus clientes y vacantes. Los nombres permanecen ocultos hasta abrirlo.', '<button class="button" data-page="inicio">← Volver</button>') + '<section class="card">' + (turns.length ? cards : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>') + '</section>';
 }
@@ -396,6 +400,13 @@ document.addEventListener('click', async event => {
     const turnId = document.querySelector('#profile-turn-select')?.value;
     const clientUid = button.dataset.client;
     if (!turnId || !clientUid) { toast('Elegí un horario configurado.'); return; }
+    const selectedTurn = state.catalog.turns.find(turn => turn.id === turnId);
+    const enrolled = state.clients.filter(client => isActiveClient(client) && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turnId)).length;
+    const capacity = Number(selectedTurn?.capacity);
+    if (selectedTurn && Number.isFinite(capacity) && enrolled >= capacity) {
+      toast(`Este turno está completo (${enrolled}/${capacity}). No se asignó el cliente.`);
+      return;
+    }
     button.disabled = true;
     try {
       const result = await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId });
@@ -431,7 +442,7 @@ document.addEventListener('click', async event => {
   if (action === 'assign-from-turn') {
     if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
     const turnId = button.dataset.turn;
-    const eligible = state.clients.filter(client => client.status === 'active' && !(client.assignedTurnIds || []).includes(turnId));
+    const eligible = state.clients.filter(client => isActiveClient(client) && !(client.assignedTurnIds || []).includes(turnId));
     if (!eligible.length) { toast('No hay clientes activos disponibles para asignar a este turno.'); return; }
     const options = eligible.map(client => '<option value="' + esc(client.clientUid || client.id) + '">' + esc((client.firstName || '') + ' ' + (client.lastName || '') + ' · ' + (client.displayId || client.id)) + '</option>').join('');
     openModal('Asignar cliente a la vacante', '<p class="small muted">Se muestran clientes activos que todavía no están asignados a este turno. Pueden estar asignados a otros turnos.</p><label class="field">Cliente<select id="assignment-client" class="select">' + options + '</select></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="confirm-assign-client" data-turn="' + esc(turnId) + '">Asignar</button>');
@@ -453,7 +464,7 @@ document.addEventListener('click', async event => {
     const publishedTurnIds = new Set(state.catalog.published === true ? (state.catalog.turnIds || []) : []);
     const choices = state.catalog.turns.filter(turn => turn.id !== fromTurnId
       && publishedTurnIds.has(turn.id)
-      && Math.max(0, Number(turn.capacity) - state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(turn.id)).length) > 0)
+      && Math.max(0, Number(turn.capacity) - state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turn.id)).length) > 0)
       .map(turn => '<option value="' + esc(turn.id) + '">' + esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline) + '</option>').join('');
     if (!choices) { toast('No hay otro turno configurado para cambiar al cliente.'); return; }
     openModal('Cambiar turno del cliente', '<p class="small muted">El cambio se registra en la ficha del cliente. Si el turno destino está completo, no se modificará nada.</p><label class="field">Nuevo turno<select id="change-turn-target" class="select">' + choices + '</select></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="confirm-change-client-turn" data-client="' + esc(clientUid) + '" data-from-turn="' + esc(fromTurnId) + '">Cambiar turno</button>');
@@ -536,7 +547,7 @@ document.addEventListener('click', async event => {
       discipline: row.querySelector('.schedule-discipline').value.trim(),
       instructor: row.querySelector('.schedule-instructor').value.trim(),
       capacity: Number(row.querySelector('.schedule-capacity').value) || 10,
-      enrolled: row.dataset.turnId ? state.clients.filter(client => client.status === 'active' && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(row.dataset.turnId)).length : 0,
+      enrolled: row.dataset.turnId ? state.clients.filter(client => isActiveClient(client) && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(row.dataset.turnId)).length : 0,
       waitlist: row.dataset.waitlist !== 'false',
     }));
     const allowOverlaps = document.querySelector('#allow-overlaps').checked;
@@ -569,7 +580,7 @@ document.addEventListener('click', async event => {
       }
     }
     const nextTurnIds = new Set(turns.map(turn => turn.id));
-    const assignedTurnIds = new Set(state.clients.filter(client => client.status === 'active' && Array.isArray(client.assignedTurnIds)).flatMap(client => client.assignedTurnIds));
+    const assignedTurnIds = new Set(state.clients.filter(client => isActiveClient(client) && Array.isArray(client.assignedTurnIds)).flatMap(client => client.assignedTurnIds));
     const removedAssignedTurn = state.catalog.turns.find(turn => assignedTurnIds.has(turn.id) && !nextTurnIds.has(turn.id));
     if (removedAssignedTurn) {
       toast(`No podés quitar ${removedAssignedTurn.day} ${removedAssignedTurn.start}–${removedAssignedTurn.end}: tiene clientes asignados.`);
