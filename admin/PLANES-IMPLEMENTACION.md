@@ -2,9 +2,10 @@
 
 ## Qué incorpora esta etapa
 
+- Una función de servidor `listGimappGyms` que devuelve solo ID, nombre y plan actual (hasta 200 gimnasios por llamada).
 - Una función de servidor `setGymPlan` para asignar `free`, `pro` o `gold` a un gimnasio de GimAPP.
 - La función exige una sesión autenticada y verifica en el servidor `platformAdmins/{uid}.enabled == true`.
-- La actualización se realiza en el proyecto Firebase de GimAPP (`gimapp-67719), no desde el navegador.
+- La actualización se realiza en el proyecto Firebase de GimAPP (`gimapp-67719`), no desde el navegador.
 - Cada cambio genera un registro en `platformPlanAudit` dentro del Firebase de TusAPP Admin (Punto Electro).
 - La función no modifica clientes, turnos, fichas, asistencias ni caja.
 
@@ -14,12 +15,14 @@
 2. Crear el documento `platformAdmins/{UID}` con `enabled: true` para la cuenta administradora. El documento debe crearse desde Firebase Console o un entorno administrativo seguro.
 3. Desplegar las Functions usando el proyecto Punto Electro y este archivo de configuración:
    `firebase deploy --config admin/firebase.json --project punto-electro-f3b73 --only functions:tusapp-admin`
-4. Identificar la cuenta de servicio que ejecuta la función en Punto Electro y concederle en el proyecto `gimapp-67719` el rol mínimo necesario para leer y actualizar los documentos de gimnasios (Firestore access). No guardar credenciales de servicio en GitHub.
+4. Identificar la cuenta de servicio que ejecuta la función en Punto Electro. En `gimapp-67719`, crear un rol IAM personalizado con solo los permisos de Firestore necesarios para leer/listar y actualizar datos (por ejemplo `datastore.entities.get`, `datastore.entities.list`, `datastore.entities.update` y los permisos de transacción/metadatos que el entorno requiera). No conceder `roles/datastore.user` por defecto: incluye permisos de creación y eliminación y es de alcance de proyecto. No guardar credenciales de servicio en GitHub.
 5. Probar primero con el gimnasio de prueba y confirmar el cambio de plan, la restricción de acceso a la función y el registro de auditoría.
 
 ## Límite de esta etapa
 
 Esta función es una herramienta administrativa para asignar planes. No representa una compra, no activa un plan por pago y no integra Mercado Pago. La actualización automática después del pago requiere el flujo de checkout, webhook firmado y secretos de Mercado Pago, que no pueden configurarse ni probarse desde este repositorio por sí solos.
+
+La función de listado necesita permiso de consulta y lectura de datos del proyecto GimAPP. La función de cambio no permite crear ni borrar documentos y valida el administrador en cada llamada. Aun con un rol personalizado, los permisos IAM de Firestore se asignan al proyecto, no a una ruta concreta; el código limita las operaciones a `gyms/{gymId}`.
 
 ## Próxima integración de planes
 
