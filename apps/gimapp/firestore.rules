@@ -230,7 +230,7 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /turnEnrollment/{turnId} {
-        allow get, list: if attendanceManager(gymId);
+        allow get, list: if clientAssignmentAllowed(gymId);
         allow create, update: if clientAssignmentAllowed(gymId)
           && request.resource.data.enrolled is int
           && request.resource.data.enrolled >= 0
