@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getClientAttendance, getClientAssignmentHistory, getGymWorkspace, getPendingRequests, listTeam, rejectRequest, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-team-plan-capacity-1';
+import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getClientProfile, getGymWorkspace, getPendingRequests, listTeam, rejectRequest, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-team-plan-capacity-1';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
@@ -553,20 +553,14 @@ document.addEventListener('click', async event => {
     button.disabled = true;
     try {
       const clientUid = client.clientUid || client.id;
-      const [attendanceResult, historyResult] = await Promise.all([
-        getClientAttendance({ gymId: membership.gymId, clientUid }).then(records => ({ records })).catch(error => ({ error })),
-        getClientAssignmentHistory({ gymId: membership.gymId, clientUid }).then(assignmentHistory => ({ assignmentHistory })).catch(error => ({ error })),
-      ]);
-      const records = attendanceResult.records || [];
-      const assignmentHistory = historyResult.assignmentHistory || [];
-      const loadWarnings = [
-        attendanceResult.error ? 'No se pudo cargar el historial de asistencias.' : '',
-        historyResult.error ? 'No se pudo cargar el historial de turnos.' : '',
-      ].filter(Boolean);
-      const warningHtml = loadWarnings.length
-        ? '<div class="empty"><strong>Ficha cargada con información parcial</strong>' + loadWarnings.map(esc).join(' ') + '</div>'
+      const profile = await getClientProfile({ gymId: membership.gymId, clientUid });
+      const records = Array.isArray(profile.attendanceHistory) ? profile.attendanceHistory : [];
+      const assignmentHistory = Array.isArray(profile.assignmentHistory) ? profile.assignmentHistory : [];
+      const profileClient = profile.client || client;
+      const warningHtml = profile.attendanceAllowed === false
+        ? '<div class="empty"><strong>Ficha personal disponible</strong>No tenés permiso para consultar el historial de asistencias.</div>'
         : '';
-      openModal(`Ficha · ${esc(client.firstName || '')} ${esc(client.lastName || '')}`, warningHtml + clientProfileHtml(client, records, assignmentHistory), '<button class="button" data-close>Cerrar</button>');
+      openModal(`Ficha · ${esc(profileClient.firstName || '')} ${esc(profileClient.lastName || '')}`, warningHtml + clientProfileHtml(profileClient, records, assignmentHistory), '<button class="button" data-close>Cerrar</button>');
     } catch (error) {
       toast(error?.message || 'No se pudo cargar la ficha del cliente.');
     } finally {
