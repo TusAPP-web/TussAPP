@@ -1,6 +1,6 @@
 # Puesta en marcha de TusAPP Admin — etapa inicial
 
-TusAPP Admin usa el proyecto Firebase **Punto Electro** (`punto-electro-f3b73`) para iniciar sesión y consultar el permiso del administrador. GimAPP conserva su proyecto separado; el plan se actualiza únicamente desde Cloud Functions con permisos IAM, nunca directamente desde el navegador.
+TusAPP Admin usa el proyecto Firebase que originalmente se llamaba **Punto Electro** (`punto-electro-f3b73`), ahora destinado íntegramente a TusAPP. El usuario confirmó que no necesita conservar datos de Punto Electro. GimAPP conserva su proyecto separado; el plan se actualiza únicamente desde Cloud Functions con permisos IAM, nunca directamente desde el navegador.
 
 ## Estado de configuración confirmado
 
@@ -19,7 +19,7 @@ En Firebase Console, proyecto **Punto Electro**:
 3. Authentication → Configuración → Dominios autorizados.
 4. Confirmar `tusapp-web.github.io`.
 
-La autenticación anónima antigua de Punto Electro todavía puede permanecer habilitada durante esta preparación. No la deshabilites hasta verificar que ninguna función antigua la necesita; luego, si Punto Electro queda dedicado a TusAPP Admin, se puede limpiar.
+El proyecto queda dedicado a TusAPP. Antes de deshabilitar cualquier método de autenticación antiguo, revisar si alguna función de TusAPP todavía lo utiliza; no eliminar usuarios ni configuraciones heredadas sin comprobar su uso.
 
 ## 2. Firestore: revisar antes de cambiar reglas
 
@@ -34,7 +34,7 @@ Integrar el fragmento de [`PLATFORM-ADMIN-RULES-SNIPPET.md`](./PLATFORM-ADMIN-RU
 1. Abrir `https://tusapp-web.github.io/TussAPP/admin/`.
 2. Iniciar sesión con Google.
 3. Si la cuenta aún no está habilitada, el panel cerrará la sesión; el usuario puede quedar registrado en Authentication.
-4. En Punto Electro → Authentication → Usuarios, copiar el UID de esa cuenta.
+4. En el proyecto TusAPP (`punto-electro-f3b73`) → Authentication → Usuarios, copiar el UID de esa cuenta.
 
 ## 4. Autorizar el UID en Firestore
 
@@ -67,7 +67,7 @@ La configuración web de Firebase es pública y está pensada para el navegador.
 
 TusAPP Admin autentica solo a administradores autorizados. El catálogo público no requiere login. Los propietarios de las apps no solicitan upgrades desde TusAPP en esta etapa.
 
-La integración actual administra GimAPP mediante un backend seguro y permisos IAM. TurnAPP, ComprAPP y las futuras apps deberán incorporarse por separado con validación de autorización en cada aplicación; no es necesario migrarlas a un único Firebase.
+La integración actual administra GimAPP mediante un backend seguro y permisos IAM. El proyecto Firebase `punto-electro-f3b73` queda dedicado a TusAPP Admin y no requiere migración. TurnAPP, ComprAPP y las futuras apps deberán incorporarse por separado con validación de autorización en cada aplicación; no es necesario migrarlas a un único Firebase.
 
 
 ## Gestión inicial de planes (nueva etapa)
