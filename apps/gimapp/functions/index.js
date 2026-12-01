@@ -172,14 +172,22 @@ exports.assignClientToTurn = onCall(options, async (request) => {
       throw new HttpsError('failed-precondition', 'El catálogo no está publicado.');
     }
     const turn = (gym.scheduleTurns || []).find(item => item.id === turnId);
-    if (!turn || !(catalogSnap.data().turns || []).some(item => item.id === turnId)) {
+    const catalogTurn = (catalogSnap.data().turns || []).find(item => item.id === turnId);
+    if (!turn || !catalogTurn) {
       throw new HttpsError('not-found', 'El turno no está publicado.');
     }
     const currentIds = Array.isArray(clientSnap.data().assignedTurnIds) ? clientSnap.data().assignedTurnIds : [];
     if (currentIds.includes(turnId) || memberSnap.exists) return { success: true, alreadyAssigned: true };
     const capacity = Number(turn.capacity);
     if (!Number.isInteger(capacity) || capacity < 1) throw new HttpsError('failed-precondition', 'El cupo del turno no es válido.');
-    const enrolled = Math.max(assignedSnap.size, Number(enrollmentSnap.data()?.enrolled) || 0);
+    // Recuperar el cupo ya ocupado que viene de la programación/catalogo
+    // cuando el contador dedicado aún no existe o quedó inicializado en cero.
+    const enrolled = Math.max(
+      assignedSnap.size,
+      Number(enrollmentSnap.data()?.enrolled) || 0,
+      Number(turn.enrolled) || 0,
+      Number(catalogTurn.enrolled) || 0,
+    );
     if (enrolled >= capacity) throw new HttpsError('resource-exhausted', 'No quedan vacantes en este turno.');
     const next = enrolled + 1;
     tx.set(memberRef, { clientUid, turnId, status: 'active', enrolledAt: FieldValue.serverTimestamp() });
