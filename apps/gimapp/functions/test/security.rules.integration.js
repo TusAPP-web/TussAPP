@@ -121,7 +121,7 @@ const { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, Times
     await assertFails(updateDoc(doc(clientDb, 'gyms/gym-rules/clients/client-a'), {
       assignedTurnIds: ['turn-1'],
     }));
-    await assertFails(setDoc(doc(clientDb, 'gyms/gym-rules/turnEnrollments/turn-1'), {
+    await assertFails(setDoc(doc(clientDb, 'gyms/gym-rules/turnEnrollment/turn-1'), {
       enrolled: 1,
     }));
     await assertSucceeds(getDoc(doc(ownerDb, 'gyms/gym-rules/clients/client-a')));
