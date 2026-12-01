@@ -23,7 +23,7 @@
 
 ## Límite de esta etapa
 
-Esta función es una herramienta administrativa para asignar planes. No representa una compra, no activa un plan por pago y no integra Mercado Pago. La actualización automática después del pago requiere el flujo de checkout, webhook firmado y secretos de Mercado Pago, que no pueden configurarse ni probarse desde este repositorio por sí solos.
+Esta etapa permite solicitudes de mejora desde GimAPP y su aprobación/rechazo desde TusAPP Admin. La aprobación es administrativa: no representa una compra, no verifica un pago y no integra Mercado Pago. La actualización automática después del pago requiere el flujo de checkout, webhook firmado y secretos de Mercado Pago, que no pueden configurarse ni probarse desde este repositorio por sí solos.
 
 La función de listado necesita permiso de consulta y lectura de datos del proyecto GimAPP. La función de cambio no permite crear ni borrar documentos y valida el administrador en cada llamada. Aun con un rol personalizado, los permisos IAM de Firestore se asignan al proyecto, no a una ruta concreta; el código limita las operaciones a `gyms/{gymId}`.
 
