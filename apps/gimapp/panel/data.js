@@ -48,15 +48,16 @@ export async function createPlanChangeRequest({ gymId, ownerUid, requestedPlan }
     throw new Error('Ya tenés una solicitud pendiente de revisión.');
   }
 
-  await setDoc(requestRef, {
+  const requestData = {
     requestedBy: ownerUid,
     currentPlan,
     requestedPlan: plan,
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-    rejectionReason: null,
-  }, { merge: true });
+  };
+  if (previousRequest.exists()) requestData.rejectionReason = null;
+  await setDoc(requestRef, requestData, { merge: true });
   return { requestId: ownerUid };
 }
 
