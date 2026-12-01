@@ -61,6 +61,9 @@ async function syncGymPlan({ gymId, plan, adminUid, grantType = 'manual_admin', 
   }
 
   const localPlan = String(gymSnapshot.data().plan || 'free').toLowerCase();
+  if (expectedCurrentPlan && localPlan !== expectedCurrentPlan) {
+    throw new HttpsError('failed-precondition', 'El plan cambió durante la revisión. Actualizá la lista antes de aprobar.');
+  }
   const subscriptionRef = adminDb.collection('platformSubscriptions').doc(`gimapp__${gymId}`);
   const subscriptionSnapshot = await subscriptionRef.get();
   const previousPlan = subscriptionSnapshot.exists
