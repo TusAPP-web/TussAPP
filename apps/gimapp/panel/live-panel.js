@@ -384,6 +384,13 @@ document.addEventListener('click', async event => {
     const turnId = document.querySelector('#profile-turn-select')?.value;
     const clientUid = button.dataset.client;
     if (!turnId || !clientUid) { toast('Elegí un horario configurado.'); return; }
+    const selectedTurn = state.catalog.turns.find(turn => turn.id === turnId);
+    const enrolled = state.clients.filter(client => isActiveClient(client) && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turnId)).length;
+    const capacity = Number(selectedTurn?.capacity);
+    if (selectedTurn && Number.isFinite(capacity) && enrolled >= capacity) {
+      toast(`Este turno está completo (${enrolled}/${capacity}). No se asignó el cliente.`);
+      return;
+    }
     button.disabled = true;
     try {
       const result = await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId });
