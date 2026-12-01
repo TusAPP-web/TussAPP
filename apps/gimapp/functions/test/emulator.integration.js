@@ -89,9 +89,9 @@ async function register(uidToken, gymId) {
     assert.equal(repeated.status, 200, JSON.stringify(repeated.body));
     assert.equal(repeated.body.result?.alreadyEnrolled, true, JSON.stringify(repeated.body));
 
-    const counter = await db.doc('gyms/gym-test/turnEnrollments/turn-1').get();
+    const counter = await db.doc('gyms/gym-test/turnEnrollment/turn-1').get();
     assert.equal(counter.data()?.enrolled, 1);
-    const memberships = await db.collection('gyms/gym-test/turnEnrollments/turn-1/members').get();
+    const memberships = await db.collection('gyms/gym-test/turnEnrollment/turn-1/members').get();
     assert.equal(memberships.size, 1);
     const assigned = await db.collection('gyms/gym-test/clients').where('assignedTurnIds', 'array-contains', 'turn-1').get();
     assert.equal(assigned.size, 1);
@@ -115,9 +115,9 @@ async function register(uidToken, gymId) {
     });
     assert.equal(approval.status, 200, JSON.stringify(approval.body));
     assert.deepEqual(approval.body.result?.assignedTurnIds, ['turn-1']);
-    const legacyCounter = await db.doc('gyms/gym-legacy/turnEnrollments/turn-1').get();
+    const legacyCounter = await db.doc('gyms/gym-legacy/turnEnrollment/turn-1').get();
     assert.equal(legacyCounter.data()?.enrolled, 1);
-    const legacyMembership = await db.doc('gyms/gym-legacy/turnEnrollments/turn-1/members/' + legacyClient.localId).get();
+    const legacyMembership = await db.doc('gyms/gym-legacy/turnEnrollment/turn-1/members/' + legacyClient.localId).get();
     assert.equal(legacyMembership.exists, true);
     const legacyRequest = await db.doc('gyms/gym-legacy/requests/' + legacyClient.localId).get();
     assert.equal(legacyRequest.data()?.status, 'approved');
@@ -326,7 +326,7 @@ async function register(uidToken, gymId) {
     });
 
     // Regresión: una asignación ya excedida (8 clientes para cupo 6) no admite otro cliente.
-    await db.doc('gyms/gym-team-gold/turnEnrollments/turn-overcapacity').set({
+    await db.doc('gyms/gym-team-gold/turnEnrollment/turn-overcapacity').set({
       turnId: 'turn-overcapacity', enrolled: 8, capacity: 6,
     });
     for (let i = 1; i <= 8; i++) {
@@ -345,7 +345,7 @@ async function register(uidToken, gymId) {
     assert.equal(overcapacityAssignment.body.error?.status, 'RESOURCE_EXHAUSTED',
       JSON.stringify(overcapacityAssignment.body));
     assert.deepEqual((await db.doc('gyms/gym-team-gold/clients/client-overcapacity-target').get()).data()?.assignedTurnIds, []);
-    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollments/turn-overcapacity').get()).data()?.enrolled, 8);
+    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollment/turn-overcapacity').get()).data()?.enrolled, 8);
 
     await db.doc('gyms/gym-team-gold/clients/client-to-assign').set({
       clientUid: 'client-to-assign', displayId: 'CL-ASSIGN',
@@ -421,7 +421,7 @@ async function register(uidToken, gymId) {
     assert.deepEqual(noAttendanceProfile.body.result?.attendanceHistory, []);
 
     console.log('PASS: ficha de cliente, historial y límites de permisos verificados en Emulator.');
-    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollments/turn-gold').get()).data()?.enrolled, 2);
+    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollment/turn-gold').get()).data()?.enrolled, 2);
     const freeAssignment = await call('assignClientToTurn', freeTeamOwner.idToken, {
       gymId: 'gym-team-free', clientUid: 'client-to-assign', turnId: 'turn-free',
     });
