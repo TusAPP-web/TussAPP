@@ -98,7 +98,6 @@ async function syncGymPlan({ gymId, plan, adminUid }) {
       if (!latest.exists) {
         throw new HttpsError('not-found', 'El gimnasio ya no existe.');
       }
-      const actualPlan = String(latest.data().plan || 'free').toLowerCase();
       transaction.update(gymRef, {
         plan,
         planUpdatedAt: FieldValue.serverTimestamp(),
