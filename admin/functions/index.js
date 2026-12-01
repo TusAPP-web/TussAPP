@@ -300,16 +300,14 @@ exports.reviewPlanRequest = onCall(CALLABLE_OPTIONS, async (request) => {
   }
 
   try {
-    const planResult = requestedPlan === currentPlan
-      ? { plan: currentPlan }
-      : await syncGymPlan({
-          gymId,
-          plan: requestedPlan,
-          adminUid: request.auth.uid,
-          grantType: 'plan_request_approval',
-          requestId,
-          expectedCurrentPlan: currentPlan,
-        });
+    const planResult = await syncGymPlan({
+      gymId,
+      plan: requestedPlan,
+      adminUid: request.auth.uid,
+      grantType: 'plan_request_approval',
+      requestId,
+      expectedCurrentPlan: currentPlan,
+    });
     await requestRef.update({
       status: 'approved',
       approvedPlan: requestedPlan,
