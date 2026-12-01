@@ -241,6 +241,22 @@ exports.reviewPlanRequest = onCall(CALLABLE_OPTIONS, async (request) => {
   });
 
   if (decision === 'rejected') {
+    const rejectionAuditRef = adminDb.collection('platformPlanAudit').doc();
+    await rejectionAuditRef.set({
+      appId: 'gimapp',
+      gymId,
+      requestId,
+      adminUid: request.auth.uid,
+      grantType: 'plan_request_rejection',
+      previousPlan: String(gymSnapshot.data().plan || 'free').toLowerCase(),
+      requestedPlan: requestData.requestedPlan || null,
+      rejectionReason: rejectionReason || null,
+      status: 'completed',
+      createdAt: FieldValue.serverTimestamp(),
+      completedAt: FieldValue.serverTimestamp(),
+    }).catch((auditError) => {
+      console.error('Plan request rejected but audit write failed', { gymId, code: auditError.code || 'unknown' });
+    });
     return { success: true, gymId, requestId, status: 'rejected' };
   }
 
