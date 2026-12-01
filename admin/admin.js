@@ -32,6 +32,8 @@ const emailLoginButton = document.getElementById('email-login-button');
 const logoutButton = document.getElementById('logout-button');
 const planForm = document.getElementById('gym-plan-form');
 const planSubmitButton = document.getElementById('gym-plan-submit');
+const refreshGymListButton = document.getElementById('refresh-gym-list');
+const gymSelect = document.getElementById('gym-plan-id');
 const planFeedback = document.getElementById('gym-plan-feedback');
 const feedback = document.getElementById('feedback');
 const dashboardFeedback = document.getElementById('dashboard-feedback');
@@ -45,6 +47,29 @@ function showLogin(message = '') {
   loginPanel.hidden = false;
   dashboardPanel.hidden = true;
   if (message) showFeedback(message);
+}
+
+async function loadGymList() {
+  refreshGymListButton.disabled = true;
+  planFeedback.textContent = 'Cargando gimnasios…';
+  try {
+    const listGimappGyms = httpsCallable(functions, 'listGimappGyms');
+    const result = await listGimappGyms();
+    const gyms = result.data.gyms || [];
+    gymSelect.replaceChildren(new Option('Seleccioná un gimnasio', ''));
+    for (const gym of gyms) {
+      const option = new Option(`${gym.name} · ${gym.plan.toUpperCase()} · ${gym.gymId}`, gym.gymId);
+      gymSelect.add(option);
+    }
+    planFeedback.textContent = gyms.length
+      ? `Se cargaron ${gyms.length} gimnasios. Se muestran hasta 200 por consulta.`
+      : 'No se encontraron gimnasios en GimAPP.';
+  } catch {
+    gymSelect.replaceChildren(new Option('No se pudo cargar la lista', ''));
+    planFeedback.textContent = 'No se pudo cargar la lista. Revisá el acceso del servidor a GimAPP.';
+  } finally {
+    refreshGymListButton.disabled = false;
+  }
 }
 
 function showDashboard(user, adminData) {
@@ -106,9 +131,11 @@ emailLoginForm.addEventListener('submit', async event => {
   }
 });
 
+refreshGymListButton.addEventListener('click', loadGymList);
+
 planForm.addEventListener('submit', async event => {
   event.preventDefault();
-  const gymId = document.getElementById('gym-plan-id').value.trim();
+  const gymId = gymSelect.value.trim();
   const plan = document.getElementById('gym-plan-value').value;
   planSubmitButton.disabled = true;
   planFeedback.textContent = 'Verificando permisos y actualizando el plan…';
@@ -147,6 +174,7 @@ onAuthStateChanged(auth, async user => {
   try {
     const adminData = await verifyPlatformAdmin(user);
     showDashboard(user, adminData);
+    await loadGymList();
   } catch {
     await signOut(auth).catch(() => undefined);
     showLogin('Esta cuenta no está habilitada como administradora de TusAPP.');
