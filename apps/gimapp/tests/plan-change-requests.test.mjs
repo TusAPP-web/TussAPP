@@ -50,6 +50,14 @@ test('owner may request an upgrade, but cannot change the plan or act as another
     updatedAt: serverTimestamp(),
   }));
   await assertSucceeds(getDoc(ownerRequestRef));
+  await assertFails(setDoc(ownerRequestRef, {
+    requestedBy: 'owner-1',
+    currentPlan: 'free',
+    requestedPlan: 'gold',
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }, { merge: true }));
 
   const outsiderDb = testEnv.authenticatedContext('outsider').firestore();
   await assertFails(getDoc(doc(outsiderDb, 'gyms/gym-plan-test/planChangeRequests/owner-1')));
