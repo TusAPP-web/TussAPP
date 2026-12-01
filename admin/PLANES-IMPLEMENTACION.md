@@ -4,8 +4,6 @@
 
 - Una función de servidor `listGimappGyms` que devuelve solo ID, nombre y plan actual (hasta 200 gimnasios por llamada).
 - Una función de servidor `setGymPlan` para asignar `free`, `pro` o `gold` a un gimnasio de GimAPP.
-- Una solicitud de mejora desde la pestaña Planes de GimAPP (solo el propietario autenticado puede solicitar FREE→PRO/GOLD o PRO→GOLD).
-- Funciones de TusAPP Admin para listar solicitudes y aprobar/rechazar. La aprobación sincroniza la suscripción central y el plan local; el rechazo guarda el motivo y auditoría.
 - Guarda el plan central en `platformSubscriptions/gimapp__{gymId}` y sincroniza el campo `gyms/{gymId}.plan` como espejo que GimAPP ya utiliza.
 - La función exige una sesión autenticada y verifica en el servidor `platformAdmins/{uid}.enabled == true`.
 - La actualización se realiza en el proyecto Firebase de GimAPP (`gimapp-67719`), no desde el navegador.
@@ -19,23 +17,16 @@
 3. Desplegar las Functions usando el proyecto Punto Electro y este archivo de configuración:
    `firebase deploy --config admin/firebase.json --project punto-electro-f3b73 --only functions:tusapp-admin`
 4. Identificar la cuenta de servicio que ejecuta la función en Punto Electro. En `gimapp-67719`, crear un rol IAM personalizado para lectura/listado y actualización, sin crear ni borrar entidades. Permisos base requeridos por las operaciones actuales: `datastore.entities.get`, `datastore.entities.list`, `datastore.entities.update`, `datastore.databases.get` (transacciones), `datastore.databases.getMetadata`, `appengine.applications.get`, `resourcemanager.projects.get` y `resourcemanager.projects.list`. Google documenta los permisos de transacción, consulta y actualización en [Firestore IAM](https://cloud.google.com/datastore/docs/access/iam). No conceder `roles/datastore.user` por defecto: incluye `datastore.entities.*` (también crear y borrar) y es de alcance de proyecto. No guardar credenciales de servicio en GitHub.
-5. Desplegar las reglas actualizadas de GimAPP (incluyen las solicitudes de plan) sin reemplazar otras reglas: `firebase deploy --config apps/gimapp/firebase.json --project gimapp-67719 --only firestore:rules`.
+5. Desplegar las reglas actualizadas de GimAPP (protegen el plan frente a cambios desde el cliente) sin reemplazar otras reglas: `firebase deploy --config apps/gimapp/firebase.json --project gimapp-67719 --only firestore:rules`.
 6. Probar primero con el gimnasio de prueba y confirmar el cambio de plan, la restricción de acceso a la función y el registro de auditoría.
 
 ## Límite de esta etapa
 
-Esta etapa permite solicitudes de mejora desde GimAPP y su aprobación/rechazo desde TusAPP Admin. La aprobación es administrativa: no representa una compra, no verifica un pago y no integra Mercado Pago. La actualización automática después del pago requiere el flujo de checkout, webhook firmado y secretos de Mercado Pago, que no pueden configurarse ni probarse desde este repositorio por sí solos.
+Esta etapa permite que un administrador autorizado de TusAPP Admin asigne, modifique o revoque manualmente FREE, PRO o GOLD. La función verifica el rol en el servidor, registra el cambio en la suscripción central, sincroniza el plan local de GimAPP y deja auditoría. No es un checkout, no verifica pagos y no integra Mercado Pago.
 
-La función de listado necesita permiso de consulta y lectura de datos del proyecto GimAPP. La función de cambio no permite crear ni borrar documentos y valida el administrador en cada llamada. Aun con un rol personalizado, los permisos IAM de Firestore se asignan al proyecto, no a una ruta concreta; el código limita las operaciones a `gyms/{gymId}`.
+El propietario del gimnasio no solicita ni modifica su plan desde GimAPP en esta etapa. La pantalla Planes de GimAPP solo informa el plan vigente y remite las consultas al administrador de TusAPP.
 
-## Solicitudes de mejora sin cobro (etapa actual)
-
-- La solicitud se guarda en `gyms/{gymId}/planChangeRequests/{ownerUid}` con estado `pending`.
-- TusAPP Admin muestra `pending` y `reviewing`; puede aprobar o rechazar, con motivo opcional.
-- Al aprobar, el servidor registra `grantType: plan_request_approval`, actualiza la suscripción central y sincroniza el plan local.
-- Al rechazar, se conserva el estado y se registra la decisión en `platformPlanAudit`.
-- Mercado Pago queda fuera de esta etapa, tal como se decidió previamente. No se cobra ni se activa por un pago simulado.
-- En esta etapa, la aprobación de TusAPP Admin activa el plan como una autorización administrativa; el sistema no comprueba un pago. El administrador debe aprobar únicamente cuando corresponda (por ejemplo, autorización manual o promoción).
+La función de listado necesita permiso de consulta y lectura de datos del proyecto GimAPP. La función de cambio no permite crear ni borrar documentos y valida el administrador en cada llamada. Los permisos IAM de Firestore se asignan al proyecto, no a una ruta concreta; el código limita las operaciones a `gyms/{gymId}`.
 
 ## Próxima integración de planes
 
