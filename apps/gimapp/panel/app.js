@@ -10,5 +10,5 @@ if (session) {
     await signOutUser();
     window.location.replace('../index.html');
   });
-  await import('./live-panel.js?v=20261201-plan-request-1');
+  await import('./live-panel.js?v=20261201-plan-request-2');
 }
