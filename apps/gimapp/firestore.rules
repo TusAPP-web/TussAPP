@@ -4,9 +4,57 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function teamRecord(gymId) { return get(/databases/$(database)/documents/gyms/$(gymId)/team/$(request.auth.uid)); }
-    function activeMember(gymId) { return signedIn() && exists(/databases/$(database)/documents/gyms/$(gymId)/team/$(request.auth.uid)) && teamRecord(gymId).data.active == true; }
-    function administrator(gymId) { return activeMember(gymId) && teamRecord(gymId).data.role in ['owner', 'complete']; }
-    function attendanceManager(gymId) { return activeMember(gymId) && teamRecord(gymId).data.role in ['owner', 'complete', 'intermediate']; }
+    function paidPlan(gymId) {
+      let gym = get(/databases/$(database)/documents/gyms/$(gymId)).data;
+      return gym.plan in ['pro', 'gold']
+        && (!('planExpiresAt' in gym) || gym.planExpiresAt == null || gym.planExpiresAt > request.time);
+    }
+    function activeMember(gymId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/gyms/$(gymId)/team/$(request.auth.uid))
+        && teamRecord(gymId).data.active == true
+        && (teamRecord(gymId).data.role == 'owner' || paidPlan(gymId));
+    }
+    function hasPermission(gymId, permission) {
+      let gym = get(/databases/$(database)/documents/gyms/$(gymId)).data;
+      let goldOnly = permission in ['approveRequests', 'manageSchedule', 'manageClients', 'manageCatalog'];
+      return activeMember(gymId) && (
+        teamRecord(gymId).data.role == 'owner' ||
+        (!('permissions' in teamRecord(gymId).data) && teamRecord(gymId).data.role == 'complete') ||
+        ((!goldOnly || (gym.plan == 'gold' && paidPlan(gymId))) && (
+          (('permissions' in teamRecord(gymId).data) && (permission in teamRecord(gymId).data.permissions) && teamRecord(gymId).data.permissions[permission] == true) ||
+          (!('permissions' in teamRecord(gymId).data) && (
+            (teamRecord(gymId).data.role == 'intermediate' && permission in ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance']) ||
+            (teamRecord(gymId).data.role == 'basic' && permission in ['viewSchedule'])
+          ))
+        ))
+      );
+    }
+    function administrator(gymId) {
+      return activeMember(gymId) && (teamRecord(gymId).data.role == 'owner' ||
+        (teamRecord(gymId).data.role == 'complete' && !('permissions' in teamRecord(gymId).data)));
+    }
+    function gymOwner(gymId) {
+      return activeMember(gymId) && teamRecord(gymId).data.role == 'owner'
+        && get(/databases/$(database)/documents/gyms/$(gymId)).data.ownerUid == request.auth.uid;
+    }
+    function assignedToTurn(gymId, turnId) {
+      return activeMember(gymId) && (teamRecord(gymId).data.role == 'owner' ||
+        (!('permissions' in teamRecord(gymId).data) && teamRecord(gymId).data.role in ['complete', 'intermediate']) ||
+        (teamRecord(gymId).data.assignedTurnIds is list && turnId in teamRecord(gymId).data.assignedTurnIds));
+    }
+    function attendanceManager(gymId) { return paidPlan(gymId) && hasPermission(gymId, 'takeAttendance'); }
+    function attendanceAdministrator(gymId) {
+      return activeMember(gymId) && (teamRecord(gymId).data.role == 'owner' ||
+        (!('permissions' in teamRecord(gymId).data) && teamRecord(gymId).data.role in ['complete', 'intermediate']));
+    }
+    function clientAssignedToMember(gymId) {
+      return teamRecord(gymId).data.assignedTurnIds is list
+        && resource.data.assignedTurnIds is list
+        && resource.data.assignedTurnIds.hasAny(teamRecord(gymId).data.assignedTurnIds);
+    }
+    
+    
     function clientIsSelf() { return signedIn() && resource.data.clientUid == request.auth.uid; }
     function adult(birthDate) {
       return birthDate.year() < request.time.year() - 18
@@ -15,11 +63,7 @@ service cloud.firestore {
             || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
     }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
-    function premiumClientTurnManagement(gymId) {
-      return attendanceManager(gymId)
-        && exists(/databases/$(database)/documents/gyms/$(gymId))
-        && get(/databases/$(database)/documents/gyms/$(gymId)).data.plan in ['pro', 'gold'];
-    }
+    function premiumClientTurnManagement(gymId) { return paidPlan(gymId) && hasPermission(gymId, 'manageClients'); }
     function clientAssignmentAllowed(gymId) {
       return administrator(gymId) || premiumClientTurnManagement(gymId);
     }
