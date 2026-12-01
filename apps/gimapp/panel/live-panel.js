@@ -319,6 +319,7 @@ function settingsPage() {
 function plansPage() {
   const plan = String(state.gym?.plan || 'free').trim().toLowerCase();
   const request = state.planRequest;
+  const isOwner = state.gym?.ownerUid === user.uid;
   const requestActive = request && ['pending', 'reviewing'].includes(request.status);
   const statusLabels = { pending: 'Pendiente de revisión', reviewing: 'En revisión', approved: 'Aprobada', rejected: 'Rechazada' };
   const requestStatus = request
@@ -326,12 +327,14 @@ function plansPage() {
     : '';
   const proButton = plan === 'free' ? '<button class="button primary" data-action="request-plan-change" data-plan="pro">Solicitar PRO</button>' : '';
   const goldButton = plan !== 'gold' ? '<button class="button primary" data-action="request-plan-change" data-plan="gold">Solicitar GOLD</button>' : '';
-  const requestButtons = !requestActive && plan !== 'gold'
+  const requestButtons = isOwner && !requestActive && plan !== 'gold'
     ? `<div class="plan-request-actions">${proButton}${goldButton}</div>`
     : '';
-  const explanation = requestActive
-    ? '<p class="muted">Ya hay una solicitud en curso. Esperá la respuesta del administrador.</p>'
-    : plan === 'gold'
+  const explanation = !isOwner
+    ? '<p class="muted">Solo el propietario del gimnasio puede solicitar una mejora de plan.</p>'
+    : requestActive
+      ? '<p class="muted">Ya hay una solicitud en curso. Esperá la respuesta del administrador.</p>'
+      : plan === 'gold'
       ? '<p class="muted">Tu gimnasio ya tiene el plan GOLD.</p>'
       : '<p class="muted">La solicitud queda pendiente hasta que TusAPP Admin la apruebe. Mercado Pago se incorporará en una etapa posterior.</p>';
   return `${heading('Planes de GimAPP', 'Solicitá una mejora de plan desde aquí.')}
