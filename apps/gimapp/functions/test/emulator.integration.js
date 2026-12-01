@@ -340,6 +340,9 @@ async function register(uidToken, gymId) {
     assert.deepEqual(freeAssignment.body.result?.assignedTurnIds, ['turn-free']);
     assert.deepEqual((await db.doc('gyms/gym-team-free/clients/client-to-assign').get()).data()?.assignedTurnIds, ['turn-free']);
     assert.equal((await db.doc('gyms/gym-team-free/turnEnrollment/turn-free').get()).data()?.enrolled, 1);
+    const freeAssignmentHistory = await db.collection('gyms/gym-team-free/clientAssignmentHistory').where('clientUid', '==', 'client-to-assign').get();
+    assert.equal(freeAssignmentHistory.size, 1);
+    assert.equal(freeAssignmentHistory.docs[0].data()?.action, 'assigned');
     const attendanceWorkspace = await call('getGymWorkspace', attendanceStaff.idToken, { gymId: 'gym-team-gold' });
     assert.equal(attendanceWorkspace.status, 200, JSON.stringify(attendanceWorkspace.body));
     assert.deepEqual(attendanceWorkspace.body.result?.clients?.map(client => client.id), ['client-turn-gold']);
