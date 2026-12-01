@@ -4,9 +4,10 @@
 
 - Una función de servidor `listGimappGyms` que devuelve solo ID, nombre y plan actual (hasta 200 gimnasios por llamada).
 - Una función de servidor `setGymPlan` para asignar `free`, `pro` o `gold` a un gimnasio de GimAPP.
+- Guarda el plan central en `platformSubscriptions/gimapp__{gymId}` y sincroniza el campo `gyms/{gymId}.plan` como espejo que GimAPP ya utiliza.
 - La función exige una sesión autenticada y verifica en el servidor `platformAdmins/{uid}.enabled == true`.
 - La actualización se realiza en el proyecto Firebase de GimAPP (`gimapp-67719`), no desde el navegador.
-- Cada cambio genera un registro en `platformPlanAudit` dentro del Firebase de TusAPP Admin (Punto Electro).
+- Cada cambio genera un registro en `platformPlanAudit` dentro del Firebase de TusAPP Admin (Punto Electro). El registro central queda con `syncStatus: synced` solo después de actualizar el espejo de GimAPP.
 - La función no modifica clientes, turnos, fichas, asistencias ni caja.
 
 ## Requisitos externos antes del despliegue
