@@ -481,6 +481,46 @@ document.addEventListener('click', async event => {
   if (button.dataset.date) { selectedDate = new Date(`${button.dataset.date}T12:00:00`); page = 'fecha'; render(); return; }
   const action = button.dataset.action;
   if (action === 'copy-catalog-link') { await copyOwnCatalogUrl(); return; }
+  if (action === 'create-team-invitation') {
+    try {
+      const name = document.querySelector('#team-invite-name').value.trim();
+      const email = document.querySelector('#team-invite-email').value.trim();
+      const permissions = Object.fromEntries([...document.querySelectorAll('[data-new-permission]')].map(input => [input.dataset.permission, input.checked]));
+      const assignedTurnIds = [...document.querySelectorAll('[data-new-turn]:checked')].map(input => input.value);
+      const result = await createTeamInvitation({ gymId: membership.gymId, name, email, permissions, assignedTurnIds });
+      const inviteUrl = new URL('../index.html', window.location.href);
+      inviteUrl.searchParams.set('gym', membership.gymId);
+      inviteUrl.searchParams.set('invite', result.invitationId);
+      const link = inviteUrl.toString();
+      openModal('Invitación creada', `<p>Compartí este enlace con <b>${esc(email)}</b>. Solo esa dirección podrá aceptarlo y vence en 7 días.</p><label class="field">Enlace de invitación<input id="team-invite-link" readonly value="${esc(link)}"></label>`, `<button class="button" data-close>Cerrar</button><button class="button primary" data-action="copy-team-link" data-link="${esc(link)}">Copiar enlace</button>`);
+      render();
+    } catch (error) { toast(error?.message || 'No se pudo crear la invitación.'); }
+  }
+  if (action === 'copy-team-link') {
+    try { await navigator.clipboard.writeText(button.dataset.link); toast('Enlace copiado.'); }
+    catch { document.querySelector('#team-invite-link')?.select(); toast('Seleccioná y copiá el enlace manualmente.'); }
+  }
+  if (action === 'save-team-member') {
+    try {
+      const memberCard = button.closest('[data-team-member]');
+      const permissions = Object.fromEntries([...memberCard.querySelectorAll('[data-permission]')].map(input => [input.dataset.permission, input.checked]));
+      const assignedTurnIds = [...memberCard.querySelectorAll('[data-turn]:checked')].map(input => input.value);
+      await updateTeamMember({ gymId: membership.gymId, memberUid: button.dataset.uid, permissions, assignedTurnIds });
+      toast('Permisos y horarios actualizados.');
+      render();
+    } catch (error) { toast(error?.message || 'No se pudieron guardar los cambios.'); }
+  }
+  if (action === 'deactivate-team-member') {
+    if (!confirm('¿Desactivar el acceso de este empleado? Sus datos y registros históricos se conservarán.')) return;
+    try { await deactivateTeamMember({ gymId: membership.gymId, memberUid: button.dataset.uid }); toast('Acceso desactivado.'); render(); }
+    catch (error) { toast(error?.message || 'No se pudo desactivar el acceso.'); }
+  }
+  if (action === 'revoke-team-invitation') {
+    if (!confirm('¿Revocar esta invitación pendiente?')) return;
+    try { await revokeTeamInvitation({ gymId: membership.gymId, invitationId: button.dataset.id }); toast('Invitación revocada.'); render(); }
+    catch (error) { toast(error?.message || 'No se pudo revocar la invitación.'); }
+  }
+
   if (action === 'today') { month = new Date(); render(); }
   if (action === 'prev-month') { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); }
   if (action === 'next-month') { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); render(); }
