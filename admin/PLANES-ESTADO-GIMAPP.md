@@ -2,12 +2,13 @@
 
 Este documento registra únicamente comportamientos encontrados en el código y en los cambios ya fusionados. No constituye una nueva definición comercial de FREE, PRO o GOLD.
 
-## Fuente actual del plan
+## Fuente central y espejo de la aplicación
 
-- El campo que consulta GimAPP es `gyms/{gymId}.plan`.
+- TusAPP Admin registra el plan central en `platformSubscriptions/gimapp__{gymId}` dentro de Punto Electro.
+- GimAPP sigue leyendo `gyms/{gymId}.plan` como espejo local, porque sus reglas y controles actuales ya consultan ese campo.
 - Al crear un gimnasio, Firestore exige que el plan inicial sea `free`.
 - Las reglas de Firestore impiden que el propietario cambie el plan desde el cliente.
-- La función de TusAPP Admin propuesta actualiza ese campo desde el servidor y registra la operación.
+- La función de TusAPP Admin actualiza el registro central y sincroniza el campo local. El estado central queda `syncStatus: synced` únicamente cuando la sincronización finaliza.
 
 ## Funciones que ya tienen una condición de plan
 
