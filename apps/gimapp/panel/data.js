@@ -20,6 +20,10 @@ import {
 import { getFirebaseServices } from '../firebase.js';
 
 function cleanText(value) { return String(value || '').trim().replace(/\s+/g, ' '); }
+function isActiveEnrollment(client) {
+  const status = String(client?.status ?? '').trim().toLocaleLowerCase('es-AR');
+  return !status || ['active', 'activo', 'enabled', 'habilitado'].includes(status);
+}
 function gymDoc(db, gymId) { return doc(db, 'gyms', gymId); }
 
 export async function getGymProfile(gymId) {
@@ -122,7 +126,7 @@ async function syncPublicCatalogEnrollment(gymId) {
   ]);
   if (!publicSnapshot.exists()) return;
   const catalog = publicSnapshot.data();
-  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => client.status === 'active');
+  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => isActiveEnrollment(client));
   const turns = (Array.isArray(catalog.turns) ? catalog.turns : []).map(turn => ({
     ...turn,
     enrolled: activeClients.filter(client => Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turn.id)).length,
@@ -155,7 +159,7 @@ export async function approveRequest({ gymId, requestId, actorUid, assignedTurnI
     ...requestedTurnIds,
     ...(Array.isArray(assignedTurnIds) ? assignedTurnIds : []),
   ])];
-  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => client.status === 'active');
+  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => isActiveEnrollment(client));
   const publishedTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : []);
   const publicTurns = Array.isArray(catalog.turns) ? catalog.turns : [];
   for (const turnId of requestedTurnIds) {
@@ -230,9 +234,9 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
       ? getDocs(query(collection(db, 'gyms', gymId, 'clients'), where('assignedTurnIds', 'array-contains', fromTurnId)))
       : Promise.resolve(null),
   ]);
-  const targetBaseline = targetClientsSnapshot.docs.filter(item => item.data().status === 'active').length;
+  const targetBaseline = targetClientsSnapshot.docs.filter(item => isActiveEnrollment(item.data())).length;
   const sourceBaseline = sourceClientsSnapshot
-    ? sourceClientsSnapshot.docs.filter(item => item.data().status === 'active').length
+    ? sourceClientsSnapshot.docs.filter(item => isActiveEnrollment(item.data())).length
     : 0;
   await runTransaction(db, async transaction => {
     const [clientSnapshot, gymSnapshot, catalogSnapshot, targetCounterSnapshot, sourceCounterSnapshot] = await Promise.all([
