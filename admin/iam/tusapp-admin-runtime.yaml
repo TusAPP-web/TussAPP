@@ -10,4 +10,3 @@ includedPermissions:
 - datastore.entities.list
 - datastore.entities.update
 - resourcemanager.projects.get
-- resourcemanager.projects.list
