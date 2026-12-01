@@ -18,6 +18,14 @@ Este documento registra únicamente comportamientos encontrados en el código y 
 | Gestión directa de clientes desde vacantes/calendario | No disponible | Disponible | PR #5 y validaciones del panel |
 | Enlace de WhatsApp desde el teléfono del cliente | No disponible | Disponible | PR #3 y PR #4 |
 
+## Solicitud de mejora implementada en esta etapa
+
+- El propietario puede solicitar PRO o GOLD desde la pestaña Planes.
+- Solo se permite una solicitud en curso por propietario y gimnasio.
+- Los estados son pendiente, en revisión, aprobada o rechazada.
+- La aprobación la realiza TusAPP Admin; el plan se sincroniza centralmente y en el documento local que GimAPP consulta.
+- La solicitud no cobra ni activa el plan antes de la aprobación.
+
 ## Lo que todavía no está implementado como autoservicio
 
 - La pantalla **Planes** de GimAPP muestra el plan actual y un correo de contacto.
