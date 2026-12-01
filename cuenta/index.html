@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#131B3D">
+  <title>Mi cuenta · TusAPP</title>
+  <link rel="icon" href="../assets/logo/tusapp.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/componentes.css">
+  <link rel="stylesheet" href="cuenta.css">
+</head>
+<body>
+  <header class="site-header account-header">
+    <a class="brand" href="../index.html"><span class="brand-icon"><img src="../assets/logo/tusapp.svg" alt=""></span><span class="brand-name">Tus<span>APP</span></span></a>
+    <a class="account-back" href="../index.html">Volver al sitio</a>
+  </header>
+  <main class="account-main">
+    <section class="account-card" id="auth-card">
+      <p class="eyebrow">CUENTA TUSAPP</p>
+      <h1>Tu cuenta, tus aplicaciones.</h1>
+      <p class="account-intro">Ingresá o creá tu cuenta para comenzar a usar los servicios de TusAPP.</p>
+      <button class="button button-secondary google-button" id="google-login" type="button">Continuar con Google</button>
+      <div class="account-divider"><span>o con tu correo</span></div>
+      <div class="account-mode" role="group" aria-label="Tipo de acceso">
+        <button type="button" class="mode-button active" id="mode-login" aria-pressed="true">Ingresar</button>
+        <button type="button" class="mode-button" id="mode-register" aria-pressed="false">Crear cuenta</button>
+      </div>
+      <form id="email-form">
+        <label for="email">Correo electrónico</label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+        <label for="password">Contraseña</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" minlength="6" required>
+        <button class="button button-primary submit-button" id="email-submit" type="submit">Ingresar</button>
+      </form>
+      <button class="forgot-button" id="forgot-password" type="button">Olvidé mi contraseña</button>
+      <p class="account-feedback" id="feedback" role="status" aria-live="polite"></p>
+      <p class="account-footnote">El acceso se realiza con Firebase Authentication. TusAPP nunca te pedirá que compartas tu contraseña por mensaje.</p>
+    </section>
+    <section class="account-card signed-in-card" id="signed-in-card" hidden>
+      <p class="eyebrow">SESIÓN ACTIVA</p>
+      <h1>¡Bienvenido!</h1>
+      <p class="account-intro" id="user-summary"></p>
+      <div class="account-next">
+        <strong>Continuá en tu aplicación</strong>
+        <p>Para solicitar PRO o GOLD en GimAPP, entrá al panel del gimnasio y abrí la sección Planes. La solicitud se revisa desde TusAPP Admin.</p>
+        <a class="button button-primary" href="../apps/gimapp/panel/panelindex.html">Abrir GimAPP</a>
+      </div>
+      <p class="account-feedback" id="signed-feedback" role="status" aria-live="polite"></p>
+      <button class="button button-secondary submit-button" id="logout-button" type="button">Cerrar sesión</button>
+    </section>
+  </main>
+  <footer class="account-footer">TusAPP · Una familia de herramientas para tu negocio</footer>
+  <script type="module" src="cuenta.js"></script>
+</body>
+</html>
