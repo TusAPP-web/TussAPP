@@ -15,8 +15,9 @@ import {
 import { ADMIN_FIREBASE_CONFIG } from './firebase-config.js';
 import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-functions.js';
 
-// TusAPP Admin usa Punto Electro solo para autenticación y autorización.
-// No accede a datos de GimAPP, clientes, gimnasios, turnos ni pagos.
+// TusAPP Admin autentica en Punto Electro. El navegador no lee ni escribe
+// directamente en GimAPP; usa funciones protegidas que exponen solo ID, nombre,
+// plan actual y la operación administrativa de cambio de plan.
 const app = initializeApp(ADMIN_FIREBASE_CONFIG, 'tusapp-admin-portal');
 const auth = getAuth(app);
 const db = getFirestore(app);
