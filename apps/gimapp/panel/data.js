@@ -22,45 +22,6 @@ import { getFirebaseServices } from '../firebase.js';
 function cleanText(value) { return String(value || '').trim().replace(/\s+/g, ' '); }
 function gymDoc(db, gymId) { return doc(db, 'gyms', gymId); }
 
-export async function getPlanChangeRequest(gymId, ownerUid) {
-  const { db } = await getFirebaseServices();
-  const snapshot = await getDoc(doc(db, 'gyms', gymId, 'planChangeRequests', ownerUid));
-  return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
-}
-
-export async function createPlanChangeRequest({ gymId, ownerUid, requestedPlan }) {
-  const { db } = await getFirebaseServices();
-  const plan = String(requestedPlan || '').trim().toLowerCase();
-  if (!['pro', 'gold'].includes(plan)) throw new Error('Solo se puede solicitar PRO o GOLD.');
-
-  const gymSnapshot = await getDoc(gymDoc(db, gymId));
-  if (!gymSnapshot.exists()) throw new Error('No se encontró el gimnasio de esta cuenta.');
-  const gym = gymSnapshot.data();
-  if (gym.ownerUid !== ownerUid) throw new Error('Solo el propietario puede solicitar un cambio de plan.');
-
-  const currentPlan = String(gym.plan || 'free').trim().toLowerCase();
-  const rank = { free: 0, pro: 1, gold: 2 };
-  if (!(rank[plan] > rank[currentPlan])) throw new Error('Solo podés solicitar una mejora respecto de tu plan actual.');
-
-  const requestRef = doc(db, 'gyms', gymId, 'planChangeRequests', ownerUid);
-  const previousRequest = await getDoc(requestRef);
-  if (previousRequest.exists() && ['pending', 'reviewing'].includes(previousRequest.data().status)) {
-    throw new Error('Ya tenés una solicitud pendiente de revisión.');
-  }
-
-  const requestData = {
-    requestedBy: ownerUid,
-    currentPlan,
-    requestedPlan: plan,
-    status: 'pending',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-  if (previousRequest.exists()) requestData.rejectionReason = null;
-  await setDoc(requestRef, requestData, { merge: true });
-  return { requestId: ownerUid };
-}
-
 export async function getGymProfile(gymId) {
   const { db } = await getFirebaseServices();
   const snapshot = await getDoc(gymDoc(db, gymId));
