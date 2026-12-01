@@ -314,7 +314,7 @@ async function register(uidToken, gymId) {
     await db.doc('gyms/gym-team-gold').set({
       ownerUid: teamGoldOwner.localId, name: 'Gimnasio Gold Equipo',
       status: 'active', plan: 'gold',
-      scheduleTurns: [{ id: 'turn-gold', day: 'Martes', start: '09:00', end: '10:00', discipline: 'Yoga', capacity: 5, enrolled: 1 }],
+      scheduleTurns: [{ id: 'turn-gold', day: 'Martes', start: '09:00', end: '10:00', discipline: 'Yoga', capacity: 5, enrolled: 1 }, { id: 'turn-overcapacity', day: 'Viernes', start: '11:00', end: '12:00', discipline: 'Prueba cupo', capacity: 6, enrolled: 8 }],
     });
     await db.doc('gyms/gym-team-gold/team/' + teamGoldOwner.localId).set({
       uid: teamGoldOwner.localId, name: 'Dueño Gold', email: 'team-gold-owner@example.test',
@@ -322,8 +322,31 @@ async function register(uidToken, gymId) {
     });
     await db.doc('publicCatalog/gym-team-gold').set({
       published: true, gymName: 'Gimnasio Gold Equipo',
-      turns: [{ id: 'turn-gold', day: 'Martes', start: '09:00', end: '10:00', discipline: 'Yoga', capacity: 5, enrolled: 1 }],
+      turns: [{ id: 'turn-gold', day: 'Martes', start: '09:00', end: '10:00', discipline: 'Yoga', capacity: 5, enrolled: 1 }, { id: 'turn-overcapacity', day: 'Viernes', start: '11:00', end: '12:00', discipline: 'Prueba cupo', capacity: 6, enrolled: 8 }],
     });
+
+    // Regresión: una asignación ya excedida (8 clientes para cupo 6) no admite otro cliente.
+    await db.doc('gyms/gym-team-gold/turnEnrollments/turn-overcapacity').set({
+      turnId: 'turn-overcapacity', enrolled: 8, capacity: 6,
+    });
+    for (let i = 1; i <= 8; i++) {
+      await db.doc('gyms/gym-team-gold/clients/overcapacity-' + i).set({
+        clientUid: 'overcapacity-' + i, firstName: 'Cliente', lastName: String(i),
+        assignedTurnIds: ['turn-overcapacity'], status: 'active',
+      });
+    }
+    await db.doc('gyms/gym-team-gold/clients/client-overcapacity-target').set({
+      clientUid: 'client-overcapacity-target', firstName: 'Cliente nuevo', lastName: 'Prueba',
+      assignedTurnIds: [], status: 'active',
+    });
+    const overcapacityAssignment = await call('assignClientToTurn', teamGoldOwner.idToken, {
+      gymId: 'gym-team-gold', clientUid: 'client-overcapacity-target', turnId: 'turn-overcapacity',
+    });
+    assert.equal(overcapacityAssignment.body.error?.status, 'RESOURCE_EXHAUSTED',
+      JSON.stringify(overcapacityAssignment.body));
+    assert.deepEqual((await db.doc('gyms/gym-team-gold/clients/client-overcapacity-target').get()).data()?.assignedTurnIds, []);
+    assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollments/turn-overcapacity').get()).data()?.enrolled, 8);
+
     await db.doc('gyms/gym-team-gold/clients/client-to-assign').set({
       clientUid: 'client-to-assign', displayId: 'CL-ASSIGN',
       firstName: 'Para', lastName: 'Asignar', assignedTurnIds: [], status: 'active',
