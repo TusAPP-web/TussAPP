@@ -153,7 +153,7 @@ async function syncGymPlan({ gymId, plan, adminUid }) {
       await subscriptionRef.set({
         appId: 'gimapp',
         businessId: gymId,
-        plan: previousPlan,
+        plan: localPlan,
         accessStatus: 'active',
         grantType: 'manual_admin',
         syncStatus: 'synced',
