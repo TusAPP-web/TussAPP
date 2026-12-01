@@ -72,20 +72,38 @@ exports.setGymPlan = onCall(CALLABLE_OPTIONS, async (request) => {
     throw new HttpsError('not-found', 'No se encontró ese gimnasio en GimAPP.');
   }
 
-  const currentPlan = String(gymSnapshot.data().plan || 'free').toLowerCase();
+  const localPlan = String(gymSnapshot.data().plan || 'free').toLowerCase();
+  const subscriptionRef = adminDb.collection('platformSubscriptions').doc(`gimapp__${gymId}`);
+  const subscriptionSnapshot = await subscriptionRef.get();
+  const previousPlan = subscriptionSnapshot.exists
+    ? String(subscriptionSnapshot.data().plan || localPlan).toLowerCase()
+    : localPlan;
   const auditRef = adminDb.collection('platformPlanAudit').doc();
 
   await auditRef.set({
     appId: 'gimapp',
     gymId,
+    subscriptionId: subscriptionRef.id,
     adminUid: request.auth.uid,
-    previousPlan: currentPlan,
+    previousPlan,
     requestedPlan: plan,
     status: 'started',
     createdAt: FieldValue.serverTimestamp(),
   });
 
   try {
+    await subscriptionRef.set({
+      appId: 'gimapp',
+      businessId: gymId,
+      plan,
+      accessStatus: 'active',
+      grantType: 'manual_admin',
+      syncStatus: 'pending',
+      updatedBy: request.auth.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+      ...(subscriptionSnapshot.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+    }, { merge: true });
+
     await gimappDb.runTransaction(async (transaction) => {
       const latest = await transaction.get(gymRef);
       if (!latest.exists) {
@@ -97,13 +115,24 @@ exports.setGymPlan = onCall(CALLABLE_OPTIONS, async (request) => {
       });
     });
 
+    await subscriptionRef.update({
+      syncStatus: 'synced',
+      lastSyncedAt: FieldValue.serverTimestamp(),
+    });
+
     await auditRef.update({
       status: 'completed',
       completedAt: FieldValue.serverTimestamp(),
+    }).catch((auditError) => {
+      console.error('Plan changed but audit finalization failed', { gymId, code: auditError.code || 'unknown' });
     });
 
-    return { success: true, gymId, previousPlan: currentPlan, plan };
+    return { success: true, gymId, previousPlan, plan };
   } catch (error) {
+    await subscriptionRef.update({
+      syncStatus: 'failed',
+      lastSyncErrorCode: error.code || 'unknown',
+    }).catch(() => undefined);
     await auditRef.update({
       status: 'failed',
       failureCode: error.code || 'unknown',
@@ -112,6 +141,6 @@ exports.setGymPlan = onCall(CALLABLE_OPTIONS, async (request) => {
 
     if (error instanceof HttpsError) throw error;
     console.error('setGymPlan failed', { gymId, code: error.code || 'unknown' });
-    throw new HttpsError('internal', 'No se pudo actualizar el plan. No repitas la operación; revisá el registro de auditoría.');
+    throw new HttpsError('internal', 'No se pudo completar la sincronización del plan. Revisá la auditoría antes de reintentar.');
   }
 });
