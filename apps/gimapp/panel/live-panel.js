@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getClientAttendance, getClientAssignmentHistory, getGymWorkspace, getClientProfile, getPendingRequests, listTeam, rejectRequest, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-team-plan-capacity-1';
+import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getClientAttendance, getClientAssignmentHistory, getGymWorkspace, getPendingRequests, listTeam, rejectRequest, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-team-plan-capacity-1';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
@@ -50,7 +50,6 @@ function can(permission) {
   return false;
 }
 function canManageGym() { return can('manageSchedule') && can('manageCatalog'); }
-function canManageAttendance() { return can('viewClients') || can('viewRequests') || can('takeAttendance'); }
 function visibleTurns() {
   const turns = state.catalog.turns || [];
   if (membership.role === 'owner' || (!membership.permissions && ['complete', 'intermediate'].includes(membership.role))) return turns;
@@ -164,7 +163,7 @@ async function load() {
 
 function home() {
   const tasks = state.requests.length ? `<section class="card home-tasks"><div class="card-head"><h2>Tareas pendientes</h2><span class="status pending">${state.requests.length} pendientes</span></div>${state.requests.map(item => `<div class="task-item"><span class="task-icon">✳</span><div><b>Solicitud de ${esc(`${item.firstName} ${item.lastName}`)}</b><p>Esperando revisión.</p><a href="#" data-page="solicitudes">Revisar →</a></div></div>`).join('')}</section>` : '';
-  return `<div class="page-heading home-page-heading"><div><h1>Inicio</h1></div></div>${tasks}${calendarViewHtml({ month, turns: state.catalog.turns, clients: state.clients, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
+  return `<div class="page-heading home-page-heading"><div><h1>Inicio</h1></div></div>${tasks}${calendarViewHtml({ month, turns: visibleTurns(), clients: state.clients, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
 }
 function requestTurnSummary(item) {
   const labels = (item.requestedTurnIds || []).map(id => {
@@ -180,7 +179,7 @@ function requestTurnSummary(item) {
 function requestsPage() {
   return `${heading('Solicitudes', 'Revisá las altas, la lista de espera y la demanda de nuevos horarios.')}<section class="card"><div class="card-head"><h2>Solicitudes pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => {
     const existingClient = state.clients.some(client => client.clientUid === item.clientUid);
-    return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>`;
+    return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" ${can('approveRequests') ? `<button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button>` : '<span class="small muted">Solo un usuario con permiso puede resolverla.</span>'}</td></tr>`;
   }).join(''), ['Cliente', 'Contacto', 'Horarios solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`;
 }
 function clientAssignmentHistoryHtml(assignmentHistory) {
@@ -261,7 +260,7 @@ function clientsPage() {
   return `${heading("Clientes", "Tocá el cliente para abrir su ficha. En Pro y Gold, el teléfono permite escribirle por WhatsApp.")}
     <section class="card client-list-card">${cards ? `<div class="client-list">${cards}</div>` : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
 }
-function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
+function turnsForDate(date) { const day = weekDays[date.getDay()]; return visibleTurns().filter(turn => turn.day === day); }
 function datePage() {
   const manageClientTurns = clientTurnManagementEnabled();
   const turns = turnsForDate(selectedDate);
@@ -289,7 +288,9 @@ function datePage() {
   }).join('');
   return heading(title, 'Tocá un turno para ver sus clientes y vacantes. Los nombres permanecen ocultos hasta abrirlo.', '<button class="button" data-page="inicio">← Volver</button>') + '<section class="card">' + (turns.length ? cards : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>') + '</section>';
 }
-function cashPage() { const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
+function cashPage() {
+  if (!can('manageCash')) return `${heading('Caja monetaria', 'Tu cuenta no tiene permiso para consultar la Caja.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+ const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
 function scheduleRowHtml(turn = {}) {
   const days = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
   return `<div class="schedule-editor-row" data-schedule-row data-turn-id="${esc(turn.id || '')}" data-enrolled="${Number(turn.enrolled)||0}" data-waitlist="${turn.waitlist !== false}">
@@ -329,6 +330,8 @@ function refreshScheduleDayCount(group) {
   if (!count && !group.querySelector('.schedule-empty-day')) group.querySelector('.schedule-day-rows')?.insertAdjacentHTML('beforeend','<p class="small muted schedule-empty-day">Todavía no hay horarios este día.</p>');
 }
 function settingsPage() {
+  if (!canManageGym()) return `${heading('Configuración', 'Tu cuenta no tiene permiso para modificar horarios o catálogo.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+
   const turns = state.catalog.turns || [];
   const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const groups = days.map(day => scheduleDayGroupHtml(day, turns)).join('');
@@ -441,6 +444,8 @@ function teamPage() {
 }
 
 function plansPage() {
+  if (membership.role !== 'owner') return `${heading('Planes de GimAPP', 'Solo el dueño del gimnasio puede consultar esta sección.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+
   const plan = String(state.gym?.plan || 'free').trim().toLowerCase();
   return `${heading('Planes de GimAPP', 'La asignación y modificación de planes se administra desde TusAPP Admin.')}
     <section class="card">
@@ -539,6 +544,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'client-profile') {
+    if (!(can('viewClients') || can('manageClients'))) { toast('Tu permiso no incluye consultar la ficha personal del cliente.'); return; }
     const client = state.clients.find(item => (item.clientUid || item.id) === button.dataset.client);
     if (!client) { toast('No se encontró la ficha de este cliente.'); return; }
     button.disabled = true;
@@ -566,6 +572,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'profile-assign-turn') {
+    if (!can('manageClients')) { toast('Tu cuenta no tiene permiso para asignar clientes.'); return; }
     const turnId = document.querySelector('#profile-turn-select')?.value;
     const clientUid = button.dataset.client;
     if (!turnId || !clientUid) { toast('Elegí un horario configurado.'); return; }
@@ -658,6 +665,7 @@ document.addEventListener('click', async event => {
     finally { if (button.isConnected) button.disabled = false; }
     return;
   }
+  if (action === 'attendance' && !can('takeAttendance')) { toast('Tu cuenta no tiene permiso para registrar asistencia.'); return; }
   if (action === 'attendance') { button.disabled = true; try { await saveAttendance({ gymId: membership.gymId, trainerUid: user.uid, clientUid: button.dataset.client, turnId: button.dataset.turn, date: dateKey(selectedDate), status: button.dataset.status }); toast('Asistencia guardada y registrada en la ficha.'); } catch (error) { toast(error?.message || 'No se pudo guardar la asistencia.'); } finally { if (button.isConnected) button.disabled = false; } }
   if (action === 'new-cash') openModal('Registrar movimiento', '<label class="field">Tipo<select id="cash-type" class="select"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></label><label class="field">Importe<input id="cash-amount" type="number" min="1"></label><label class="field">Categoría<input id="cash-category"></label><label class="field">Detalle<input id="cash-note"></label><label class="field">Fecha<input id="cash-date" type="date" value="' + dateKey(new Date()) + '"></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="save-cash">Guardar</button>');
   if (action === 'save-cash') { await addCashEntry({ gymId: membership.gymId, type: document.querySelector('#cash-type').value, amount: document.querySelector('#cash-amount').value, category: document.querySelector('#cash-category').value, note: document.querySelector('#cash-note').value, date: document.querySelector('#cash-date').value, actorUid: user.uid }); modal.close(); toast('Movimiento guardado.'); render(); }
