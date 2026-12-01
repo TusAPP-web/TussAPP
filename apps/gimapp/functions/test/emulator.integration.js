@@ -257,6 +257,14 @@ async function register(uidToken, gymId) {
       clientUid: 'client-to-assign', displayId: 'CL-ASSIGN',
       firstName: 'Para', lastName: 'Asignar', assignedTurnIds: [], status: 'active',
     });
+    await db.doc('gyms/gym-team-gold/clients/client-turn-gold').set({
+      clientUid: 'client-turn-gold', firstName: 'Asignado', lastName: 'Gold',
+      assignedTurnIds: ['turn-gold', 'turn-other'], status: 'active', phone: '3755000000',
+    });
+    await db.doc('gyms/gym-team-gold/clients/client-other-turn').set({
+      clientUid: 'client-other-turn', firstName: 'No', lastName: 'Asignado',
+      assignedTurnIds: ['turn-other'], status: 'active', phone: '3755111111',
+    });
     const assignedFromPanel = await call('assignClientToTurn', teamGoldOwner.idToken, {
       gymId: 'gym-team-gold', clientUid: 'client-to-assign', turnId: 'turn-gold',
     });
@@ -268,14 +276,6 @@ async function register(uidToken, gymId) {
     await db.doc('gyms/gym-team-gold/team/' + attendanceStaff.localId).set({
       uid: attendanceStaff.localId, name: 'Asistencia', role: 'staff', active: true,
       permissions: { takeAttendance: true }, assignedTurnIds: ['turn-gold'],
-    });
-    await db.doc('gyms/gym-team-gold/clients/client-turn-gold').set({
-      clientUid: 'client-turn-gold', firstName: 'Asignado', lastName: 'Gold',
-      assignedTurnIds: ['turn-gold', 'turn-other'], status: 'active', phone: '3755000000',
-    });
-    await db.doc('gyms/gym-team-gold/clients/client-other-turn').set({
-      clientUid: 'client-other-turn', firstName: 'No', lastName: 'Asignado',
-      assignedTurnIds: ['turn-other'], status: 'active', phone: '3755111111',
     });
 // Ficha de cliente e historial: datos completos solo con permiso de Clientes;
     // asistencia de empleados limitada a sus turnos asignados.
