@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll, createPlanChangeRequest, getPlanChangeRequest } from './data.js?v=20261201-plan-request-2';
+import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-admin-plan-only';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
@@ -8,7 +8,7 @@ const modal = document.querySelector('#modal');
 const modalContent = document.querySelector('#modal-content');
 const { user, membership } = window.GIMAPP_SESSION;
 const weekDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-let page = 'inicio', month = new Date(), selectedDate = new Date(), expandedTurnId = null, state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [], planRequest: null };
+let page = 'inicio', month = new Date(), selectedDate = new Date(), expandedTurnId = null, state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [] };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -86,17 +86,14 @@ function table(rows, headers) { return `<div class="table-wrap"><table class="da
 function openModal(title, body, actions = '') { modalContent.innerHTML = `<div class="modal-inner"><div class="modal-head"><h2>${title}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>${body}<div class="modal-actions">${actions}</div></div>`; modal.showModal(); }
 async function load() {
   const gym = await getGymProfile(membership.gymId);
-  const [catalog, requests, clients, cash, polls, planRequest] = await Promise.all([
+  const [catalog, requests, clients, cash, polls] = await Promise.all([
     getCatalogConfiguration(membership.gymId),
     getPendingRequests(membership.gymId),
     getClients(membership.gymId),
     getCashEntries(membership.gymId),
     getSchedulePollsWithResults(membership.gymId).catch(() => []),
-    gym.ownerUid === user.uid
-      ? getPlanChangeRequest(membership.gymId, user.uid).catch(() => null)
-      : Promise.resolve(null),
   ]);
-  state = { gym, catalog, requests, clients, cash, polls, planRequest };
+  state = { gym, catalog, requests, clients, cash, polls };
   document.querySelectorAll('[data-gym-name]').forEach(el => { el.textContent = gym.name; });
   document.querySelectorAll('[data-plan-name]').forEach(el => { el.textContent = gym.plan === 'free' ? 'Gratis' : gym.plan; });
   const badge = document.querySelector('#request-badge');
@@ -320,31 +317,11 @@ function settingsPage() {
 }
 function plansPage() {
   const plan = String(state.gym?.plan || 'free').trim().toLowerCase();
-  const request = state.planRequest;
-  const isOwner = state.gym?.ownerUid === user.uid;
-  const requestActive = request && ['pending', 'reviewing'].includes(request.status);
-  const statusLabels = { pending: 'Pendiente de revisión', reviewing: 'En revisión', approved: 'Aprobada', rejected: 'Rechazada' };
-  const requestStatus = request
-    ? `<div class="plan-request-status"><strong>${esc(statusLabels[request.status] || 'Estado de solicitud')}</strong><p>Plan solicitado: ${esc(String(request.requestedPlan || '').toUpperCase())}</p>${request.status === 'rejected' && request.rejectionReason ? `<p>Motivo: ${esc(request.rejectionReason)}</p>` : ''}</div>`
-    : '';
-  const proButton = plan === 'free' ? '<button class="button primary" data-action="request-plan-change" data-plan="pro">Solicitar PRO</button>' : '';
-  const goldButton = plan !== 'gold' ? '<button class="button primary" data-action="request-plan-change" data-plan="gold">Solicitar GOLD</button>' : '';
-  const requestButtons = isOwner && !requestActive && plan !== 'gold'
-    ? `<div class="plan-request-actions">${proButton}${goldButton}</div>`
-    : '';
-  const explanation = !isOwner
-    ? '<p class="muted">Solo el propietario del gimnasio puede solicitar una mejora de plan.</p>'
-    : requestActive
-      ? '<p class="muted">Ya hay una solicitud en curso. Esperá la respuesta del administrador.</p>'
-      : plan === 'gold'
-      ? '<p class="muted">Tu gimnasio ya tiene el plan GOLD.</p>'
-      : '<p class="muted">La solicitud queda pendiente hasta que TusAPP Admin la apruebe. Mercado Pago se incorporará en una etapa posterior.</p>';
-  return `${heading('Planes de GimAPP', 'Solicitá una mejora de plan desde aquí.')}
+  return `${heading('Planes de GimAPP', 'La asignación y modificación de planes se administra desde TusAPP Admin.')}
     <section class="card">
       <h2>Plan actual: ${esc(plan.toUpperCase())}</h2>
-      ${requestStatus}
-      ${requestButtons}
-      ${explanation}
+      <p class="muted">El administrador autorizado de TusAPP asigna o modifica el plan de este gimnasio. Para consultar un cambio, comunicate con el equipo de TusAPP.</p>
+      <p class="muted">La asignación administrativa no representa un cobro. Los pagos automáticos todavía no están conectados.</p>
       <p class="muted">Para consultas: <a href="mailto:tusappasistente@gmail.com">tusappasistente@gmail.com</a>.</p>
     </section>`;
 }
@@ -370,22 +347,6 @@ document.addEventListener('click', async event => {
   if (button.dataset.page) { event.preventDefault(); page = button.dataset.page; render(); return; }
   if (button.dataset.date) { selectedDate = new Date(`${button.dataset.date}T12:00:00`); page = 'fecha'; render(); return; }
   const action = button.dataset.action;
-  if (action === 'request-plan-change') {
-    const requestedPlan = button.dataset.plan;
-    if (!['pro', 'gold'].includes(requestedPlan)) { toast('El plan solicitado no es válido.'); return; }
-    if (!confirm(`¿Enviar una solicitud para mejorar a ${requestedPlan.toUpperCase()}? El cambio queda pendiente de aprobación.`)) return;
-    button.disabled = true;
-    try {
-      await createPlanChangeRequest({ gymId: membership.gymId, ownerUid: user.uid, requestedPlan });
-      toast('Solicitud enviada a TusAPP Admin. Esperá la revisión.');
-      await render();
-    } catch (error) {
-      toast(error?.message || 'No se pudo enviar la solicitud de cambio de plan.');
-    } finally {
-      if (button.isConnected) button.disabled = false;
-    }
-    return;
-  }
   if (action === 'copy-catalog-link') { await copyOwnCatalogUrl(); return; }
   if (action === 'today') { month = new Date(); render(); }
   if (action === 'prev-month') { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); }
