@@ -315,4 +315,15 @@ button.button.primary:active,.page-content button.button.primary:active,.modal b
 .client-profile-turn-list li span{flex:1;min-width:170px;font-size:11px}
 .client-profile-assign{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:#f8fbf9}
 .client-profile-assign .field{flex:1;min-width:180px;margin:0}
-
+/* Gestión de equipo: invitaciones, permisos y horarios asignados. */
+.team-check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:10px 0 18px}
+.team-check{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--surface,#fff);font-size:.9rem}
+.team-check input{width:17px;height:17px;accent-color:var(--primary,#3157d5);flex:0 0 auto}
+.team-check.disabled{opacity:.55}
+.team-member{margin-top:12px}
+.team-member h3{margin:0 0 4px}
+.team-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.team-invitation-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line,#e5e7eb)}
+.team-invitation-row:last-child{border-bottom:0}
+.team-invitation-row p{margin:4px 0 0}
+@media(max-width:640px){.team-invitation-row{align-items:flex-start;flex-direction:column}.team-actions .button{flex:1}}
