@@ -138,14 +138,17 @@ planForm.addEventListener('submit', async event => {
   event.preventDefault();
   const gymId = gymSelect.value.trim();
   const plan = document.getElementById('gym-plan-value').value;
+  const gymLabel = gymSelect.options[gymSelect.selectedIndex]?.text || gymId;
+  if (!window.confirm(`¿Cambiar el plan de ${gymLabel} a ${plan.toUpperCase()}?`)) return;
   planSubmitButton.disabled = true;
   planFeedback.textContent = 'Verificando permisos y actualizando el plan…';
   try {
     const setGymPlan = httpsCallable(functions, 'setGymPlan');
     const result = await setGymPlan({ gymId, plan });
     const data = result.data;
-    planFeedback.textContent = `Gimnasio ${data.gymId}: ${data.previousPlan} → ${data.plan}. Cambio registrado.`;
     planForm.reset();
+    await loadGymList();
+    planFeedback.textContent = `Gimnasio ${data.gymId}: ${data.previousPlan} → ${data.plan}. Cambio registrado.`;
   } catch (error) {
     if (error.code === 'functions/permission-denied') {
       planFeedback.textContent = 'Tu cuenta no tiene permiso para administrar planes.';
