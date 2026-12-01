@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll, createPlanChangeRequest, getPlanChangeRequest } from './data.js?v=20261201-plan-request-1';
+import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll, createPlanChangeRequest, getPlanChangeRequest } from './data.js?v=20261201-plan-request-2';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
