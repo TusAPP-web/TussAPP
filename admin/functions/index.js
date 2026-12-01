@@ -2,7 +2,7 @@ const { initializeApp, applicationDefault } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { setGlobalOptions } = require('firebase-functions/v2');
-const { countReservedSeats, proCapacityExceeded } = require('./plan-capacity');
+const { PRO_ACCOUNT_LIMIT, countReservedSeats, proCapacityExceeded } = require('./plan-capacity');
 
 setGlobalOptions({
   region: 'us-central1',
@@ -24,8 +24,6 @@ const gimappDb = getFirestore(gimappApp);
 
 const VALID_PLANS = new Set(['free', 'pro', 'gold']);
 const CALLABLE_OPTIONS = { cors: ['https://tusapp-web.github.io'] };
-const PRO_ACCOUNT_LIMIT = 3;
-
 function requireString(value, field, maxLength = 128) {
   if (typeof value !== 'string' || value.trim().length === 0 || value.length > maxLength || value.includes('/')) {
     throw new HttpsError('invalid-argument', `El campo ${field} no es válido.`);
@@ -100,17 +98,17 @@ async function syncGymPlan({ gymId, plan, adminUid }) {
     }, { merge: true });
 
     await gimappDb.runTransaction(async (transaction) => {
-      const [latest, activeMembers, pendingInvitations] = await Promise.all([
-        transaction.get(gymRef),
-        transaction.get(gymRef.collection('team').where('active', '==', true)),
-        transaction.get(gymRef.collection('teamInvitations').where('status', '==', 'pending')),
-      ]);
+      const latest = await transaction.get(gymRef);
       if (!latest.exists) {
         throw new HttpsError('not-found', 'El gimnasio ya no existe.');
       }
 
       const currentPlan = String(latest.data().plan || 'free').toLowerCase();
       if (plan === 'pro' && currentPlan !== 'pro') {
+        const [activeMembers, pendingInvitations] = await Promise.all([
+          transaction.get(gymRef.collection('team').where('active', '==', true)),
+          transaction.get(gymRef.collection('teamInvitations').where('status', '==', 'pending')),
+        ]);
         const reservedSeats = countReservedSeats(
           activeMembers.size,
           pendingInvitations.docs.map((document) => document.data())
