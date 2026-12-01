@@ -41,6 +41,7 @@ jobs:
       - run: node --input-type=module --check < ../../apps/gimapp/panel/live-panel.js
       - run: node --input-type=module --check < ../../apps/gimapp/panel/app.js
       - run: npm run lint
+      - run: npm test
 
   validate-gimapp-plan-rules:
     runs-on: ubuntu-latest
