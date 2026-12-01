@@ -33,6 +33,25 @@ async function requirePlatformAdmin(uid) {
   }
 }
 
+exports.listGimappGyms = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Iniciá sesión para continuar.');
+  }
+  await requirePlatformAdmin(request.auth.uid);
+
+  const snapshot = await gimappDb.collection('gyms').limit(200).get();
+  const gyms = snapshot.docs.map((document) => {
+    const data = document.data();
+    return {
+      gymId: document.id,
+      name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : 'Gimnasio sin nombre',
+      plan: String(data.plan || 'free').toLowerCase(),
+    };
+  });
+  gyms.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  return { gyms, limit: 200 };
+});
+
 exports.setGymPlan = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Iniciá sesión para continuar.');
