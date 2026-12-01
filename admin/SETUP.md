@@ -67,6 +67,6 @@ Para administrar planes en los Firebase de otras aplicaciones se necesitará un 
 
 ## Gestión inicial de planes (nueva etapa)
 
-La consola permite asignar FREE, PRO o GOLD manualmente y revisar las solicitudes de mejora de plan enviadas desde GimAPP. Antes de usarla, seguí todos los requisitos y el procedimiento de despliegue de [`PLANES-IMPLEMENTACION.md`](./PLANES-IMPLEMENTACION.md).
+La consola permite asignar, modificar o revocar FREE, PRO o GOLD manualmente desde TusAPP Admin. En esta etapa los propietarios no solicitan upgrades desde GimAPP. Antes de usarla, seguí todos los requisitos y el procedimiento de despliegue de [`PLANES-IMPLEMENTACION.md`](./PLANES-IMPLEMENTACION.md).
 
 La función se ejecuta en el proyecto Firebase Punto Electro y actualiza GimAPP mediante una cuenta de servicio autorizada. Antes de conceder IAM, leé la nota sobre permisos personalizados en `PLANES-IMPLEMENTACION.md`; no otorgues permisos de escritura al navegador ni despliegues las reglas de GimAPP sobre Punto Electro.
