@@ -1,0 +1,31 @@
+name: TusAPP Admin functions check
+
+on:
+  pull_request:
+    paths:
+      - 'admin/functions/**'
+      - 'admin/firebase.json'
+      - 'admin/admin.js'
+      - 'admin/index.html'
+      - '.github/workflows/tusapp-admin-functions-check.yml'
+  push:
+    branches:
+      - feature/tusapp-central-plans
+    paths:
+      - 'admin/functions/**'
+      - 'admin/firebase.json'
+      - '.github/workflows/tusapp-admin-functions-check.yml'
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin/functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint
