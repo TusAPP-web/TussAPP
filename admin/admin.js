@@ -104,13 +104,13 @@ async function loadPlanRequests() {
         created.className = 'plan-request-card-date';
         created.textContent = request.createdAt ? new Date(request.createdAt).toLocaleString('es-AR') : 'Fecha no disponible';
         card.append(title, details, status, created);
-        if (request.status === 'pending') {
+        if (['pending', 'reviewing'].includes(request.status)) {
           const actions = document.createElement('div');
           actions.className = 'plan-request-card-actions';
           const approve = document.createElement('button');
           approve.type = 'button';
           approve.className = 'button button-primary';
-          approve.textContent = 'Aprobar';
+          approve.textContent = request.status === 'reviewing' ? 'Reintentar aprobación' : 'Aprobar';
           approve.dataset.reviewPlanRequest = 'true';
           approve.dataset.decision = 'approved';
           approve.dataset.gymId = request.gymId;
