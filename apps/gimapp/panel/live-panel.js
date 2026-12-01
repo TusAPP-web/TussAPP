@@ -1,5 +1,5 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js';
+import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261130-ficha-1';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
@@ -355,8 +355,20 @@ document.addEventListener('click', async event => {
     button.disabled = true;
     try {
       const clientUid = client.clientUid || client.id;
-      const [records, assignmentHistory] = await Promise.all([getClientAttendance({ gymId: membership.gymId, clientUid }), getClientAssignmentHistory({ gymId: membership.gymId, clientUid })]);
-      openModal(`Ficha · ${esc(client.firstName || '')} ${esc(client.lastName || '')}`, clientProfileHtml(client, records, assignmentHistory), '<button class="button" data-close>Cerrar</button>');
+      const [attendanceResult, historyResult] = await Promise.all([
+        getClientAttendance({ gymId: membership.gymId, clientUid }).then(records => ({ records })).catch(error => ({ error })),
+        getClientAssignmentHistory({ gymId: membership.gymId, clientUid }).then(assignmentHistory => ({ assignmentHistory })).catch(error => ({ error })),
+      ]);
+      const records = attendanceResult.records || [];
+      const assignmentHistory = historyResult.assignmentHistory || [];
+      const loadWarnings = [
+        attendanceResult.error ? 'No se pudo cargar el historial de asistencias.' : '',
+        historyResult.error ? 'No se pudo cargar el historial de turnos.' : '',
+      ].filter(Boolean);
+      const warningHtml = loadWarnings.length
+        ? '<div class="empty"><strong>Ficha cargada con información parcial</strong>' + loadWarnings.map(esc).join(' ') + '</div>'
+        : '';
+      openModal(`Ficha · ${esc(client.firstName || '')} ${esc(client.lastName || '')}`, warningHtml + clientProfileHtml(client, records, assignmentHistory), '<button class="button" data-close>Cerrar</button>');
     } catch (error) {
       toast(error?.message || 'No se pudo cargar la ficha del cliente.');
     } finally {
