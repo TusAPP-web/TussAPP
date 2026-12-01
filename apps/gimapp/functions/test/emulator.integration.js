@@ -343,6 +343,22 @@ async function register(uidToken, gymId) {
     const freeAssignmentHistory = await db.collection('gyms/gym-team-free/clientAssignmentHistory').where('clientUid', '==', 'client-to-assign').get();
     assert.equal(freeAssignmentHistory.size, 1);
     assert.equal(freeAssignmentHistory.docs[0].data()?.action, 'assigned');
+    const repeatFreeAssignment = await call('assignClientToTurn', freeTeamOwner.idToken, {
+      gymId: 'gym-team-free', clientUid: 'client-to-assign', turnId: 'turn-free',
+    });
+    assert.equal(repeatFreeAssignment.status, 200, JSON.stringify(repeatFreeAssignment.body));
+    assert.equal(repeatFreeAssignment.body.result?.alreadyAssigned, true);
+    const freeOverCapacityClient = 'client-free-over-cap';
+    await db.doc('gyms/gym-team-free/clients/' + freeOverCapacityClient).set({
+      clientUid: freeOverCapacityClient, firstName: 'Cupo', lastName: 'Excedido',
+      assignedTurnIds: [], status: 'active',
+    });
+    const freeOverCapacity = await call('assignClientToTurn', freeTeamOwner.idToken, {
+      gymId: 'gym-team-free', clientUid: freeOverCapacityClient, turnId: 'turn-free',
+    });
+    assert.equal(freeOverCapacity.body.error?.status, 'RESOURCE_EXHAUSTED', JSON.stringify(freeOverCapacity.body));
+    assert.deepEqual((await db.doc('gyms/gym-team-free/clients/' + freeOverCapacityClient).get()).data()?.assignedTurnIds, []);
+    assert.equal((await db.doc('gyms/gym-team-free/turnEnrollment/turn-free').get()).data()?.enrolled, 1);
     const attendanceWorkspace = await call('getGymWorkspace', attendanceStaff.idToken, { gymId: 'gym-team-gold' });
     assert.equal(attendanceWorkspace.status, 200, JSON.stringify(attendanceWorkspace.body));
     const attendanceClients = attendanceWorkspace.body.result?.clients || [];
