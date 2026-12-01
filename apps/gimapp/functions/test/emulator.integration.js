@@ -345,15 +345,19 @@ async function register(uidToken, gymId) {
     assert.equal(freeAssignmentHistory.docs[0].data()?.action, 'assigned');
     const attendanceWorkspace = await call('getGymWorkspace', attendanceStaff.idToken, { gymId: 'gym-team-gold' });
     assert.equal(attendanceWorkspace.status, 200, JSON.stringify(attendanceWorkspace.body));
-    assert.deepEqual(attendanceWorkspace.body.result?.clients?.map(client => client.id), ['client-turn-gold']);
-    assert.equal(attendanceWorkspace.body.result.clients[0].clientUid, 'client-turn-gold',
+    const attendanceClients = attendanceWorkspace.body.result?.clients || [];
+    assert.deepEqual(attendanceClients.map(client => client.id), ['client-to-assign', 'client-turn-gold']);
+    const attendanceClient = attendanceClients.find(client => client.id === 'client-turn-gold');
+    assert.equal(attendanceClient?.clientUid, 'client-turn-gold',
       'La lista de asistencia incluye el identificador que usa el registro de asistencia.');
-    assert.deepEqual(attendanceWorkspace.body.result.clients[0].assignedTurnIds, ['turn-gold'],
+    assert.deepEqual(attendanceClient?.assignedTurnIds, ['turn-gold'],
       'La lista de asistencia solo incluye turnos asignados al empleado.');
-    assert.equal('phone' in attendanceWorkspace.body.result.clients[0], false, 'El rol de asistencia no recibe datos de contacto.');
-    assert.deepEqual(Object.keys(attendanceWorkspace.body.result.clients[0]).sort(),
-      ['id', 'clientUid', 'displayId', 'firstName', 'lastName', 'status', 'assignedTurnIds'].sort(),
-      'El rol de asistencia solo recibe los campos necesarios para identificar y marcar asistencia.');
+    attendanceClients.forEach(client => {
+      assert.equal('phone' in client, false, 'El rol de asistencia no recibe datos de contacto.');
+      assert.deepEqual(Object.keys(client).sort(),
+        ['id', 'clientUid', 'displayId', 'firstName', 'lastName', 'status', 'assignedTurnIds'].sort(),
+        'El rol de asistencia solo recibe los campos necesarios para identificar y marcar asistencia.');
+    });
 
         for (let i = 1; i <= 5; i++) {
       const goldInvite = await call('createTeamInvitation', teamGoldOwner.idToken, {
