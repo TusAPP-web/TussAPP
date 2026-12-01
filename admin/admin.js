@@ -280,6 +280,7 @@ onAuthStateChanged(auth, async user => {
     const adminData = await verifyPlatformAdmin(user);
     showDashboard(user, adminData);
     await loadGymList();
+    await loadPlanRequests();
   } catch {
     await signOut(auth).catch(() => undefined);
     showLogin('Esta cuenta no está habilitada como administradora de TusAPP.');
