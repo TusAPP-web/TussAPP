@@ -63,3 +63,10 @@ Abrir:
 La configuración web de Firebase es pública y está pensada para el navegador. No incluir claves privadas, credenciales de cuentas de servicio ni secretos de OAuth en el repositorio.
 
 Para administrar planes en los Firebase de otras aplicaciones se necesitará un backend seguro con permisos mínimos y validación de autorización en cada aplicación.
+
+
+## Gestión inicial de planes (nueva etapa)
+
+La consola incluye una acción administrativa para asignar FREE, PRO o GOLD a un gimnasio de GimAPP. Antes de usarla, seguí todos los requisitos y el procedimiento de despliegue de [`PLANES-IMPLEMENTACION.md`](./PLANES-IMPLEMENTACION.md).
+
+La función se ejecuta en el proyecto Firebase Punto Electro y actualiza GimAPP mediante una cuenta de servicio autorizada. No se debe conceder acceso de escritura al navegador ni desplegar las reglas de GimAPP sobre Punto Electro.
