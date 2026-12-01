@@ -2,6 +2,7 @@ const { initializeApp, applicationDefault } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { setGlobalOptions } = require('firebase-functions/v2');
+const { countReservedSeats, proCapacityExceeded } = require('./plan-capacity');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 3 });
 
@@ -20,13 +21,6 @@ const gimappDb = getFirestore(gimappApp);
 const VALID_PLANS = new Set(['free', 'pro', 'gold']);
 const CALLABLE_OPTIONS = { cors: ['https://tusapp-web.github.io'] };
 const PRO_ACCOUNT_LIMIT = 3;
-
-function countReservedSeats(activeMemberCount, pendingInvitations, now = Date.now()) {
-  const validPending = pendingInvitations.filter((invitation) =>
-    invitation.expiresAt?.toMillis?.() > now
-  ).length;
-  return activeMemberCount + validPending;
-}
 
 function requireString(value, field, maxLength = 128) {
   if (typeof value !== 'string' || value.trim().length === 0 || value.length > maxLength || value.includes('/')) {
@@ -117,7 +111,7 @@ async function syncGymPlan({ gymId, plan, adminUid }) {
           activeMembers.size,
           pendingInvitations.docs.map((document) => document.data())
         );
-        if (reservedSeats > PRO_ACCOUNT_LIMIT) {
+        if (proCapacityExceeded(currentPlan, plan, reservedSeats)) {
           throw new HttpsError(
             'failed-precondition',
             `No se puede cambiar a Pro: hay ${reservedSeats} cuentas activas o invitaciones vigentes. Pro permite hasta ${PRO_ACCOUNT_LIMIT} cuentas contando al dueño. Primero el dueño debe desactivar cuentas o revocar invitaciones.`,
