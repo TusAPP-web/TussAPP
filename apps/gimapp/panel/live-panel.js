@@ -26,6 +26,10 @@ const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const initials = name => name.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const person = name => `<span class="person"><span class="avatar">${esc(initials(name))}</span>${esc(name)}</span>`;
+function isActiveClient(client) {
+  const status = String(client?.status ?? '').trim().toLocaleLowerCase('es-AR');
+  return !status || ['active', 'activo', 'enabled', 'habilitado'].includes(status);
+}
 function effectivePlan(gym) {
   const expiry = gym?.planExpiresAt?.toDate
     ? gym.planExpiresAt.toDate().getTime()
@@ -99,7 +103,7 @@ async function load() {
 
 function home() {
   const first = new Date(month.getFullYear(), month.getMonth(), 1); const start = new Date(first); start.setDate(first.getDate() - first.getDay());
-  const cells = Array.from({ length: 42 }, (_, index) => { const day = new Date(start); day.setDate(start.getDate() + index); const dayTurns = visibleTurns().filter(turn => turn.day === weekDays[day.getDay()]); return `<button class="calendar-cell ${day.getMonth() !== month.getMonth() ? 'outside' : ''}" data-date="${dateKey(day)}"><span class="day-number">${day.getDate()}</span><span class="day-turn-count">${dayTurns.length} turnos</span>${dayTurns.slice(0, 2).map(turn => `<span class="turn-chip">${esc(turn.start)} · ${esc(turn.discipline)}</span>`).join('')}</button>`; }).join('');
+  const cells = Array.from({ length: 42 }, (_, index) => { const day = new Date(start); day.setDate(start.getDate() + index); const dayTurns = visibleTurns().filter(turn => turn.day === weekDays[day.getDay()]); return `<button class="calendar-cell ${day.getMonth() !== month.getMonth() ? 'outside' : ''}" data-date="${dateKey(day)}"><span class="day-number">${day.getDate()}</span><span class="day-turn-count">${dayTurns.length} turnos</span>${dayTurns.slice(0, 2).map(turn => { const enrolled = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turn.id)).length; return `<span class="turn-chip">${esc(turn.start)} · ${esc(turn.discipline)} · ${enrolled}/${Number(turn.capacity) || 0}</span>`; }).join('')}</button>`; }).join('');
   const tasks = state.requests.length ? `<section class="card home-tasks"><div class="card-head"><h2>Tareas pendientes</h2><span class="status pending">${state.requests.length} pendientes</span></div>${state.requests.map(item => `<div class="task-item"><span class="task-icon">✳</span><div><b>Solicitud de ${esc(`${item.firstName} ${item.lastName}`)}</b><p>Esperando revisión.</p><a href="#" data-page="solicitudes">Revisar →</a></div></div>`).join('')}</section>` : '';
   return `${heading('Inicio', 'Calendario y tareas que necesitan atención')}${tasks}<section class="card calendar-card"><div class="card-head"><h2>Calendario</h2><button class="button small" data-action="today">Hoy</button></div><div class="calendar-toolbar"><div class="switch"><button class="button small" data-action="prev-month">‹</button><button class="button small" data-action="next-month">›</button><strong>${new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(month)}</strong></div></div><div class="calendar-grid">${['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map(day => `<div class="calendar-dayname">${day}</div>`).join('')}${cells}</div></section>`;
 }
@@ -144,9 +148,10 @@ function datePage() {
   const turns = turnsForDate(selectedDate);
   return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), can('takeAttendance') ? 'Abrí un turno para pasar asistencia o agregar clientes.' : 'Horarios asignados a tu cuenta.', '<button class="button" data-page="inicio">← Volver</button>')}
     <section class="card">${turns.length ? turns.map(turn => {
-      const clients = state.clients.filter(client => (client.assignedTurnIds || []).includes(turn.id));
+      const clients = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turn.id));
+      const capacity = Math.max(0, Number(turn.capacity) || 0);
       const canAssign = can('manageClients');
-      return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, Number(turn.capacity) - clients.length)} vacantes</span></div><div class="roster">${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span>${can('takeAttendance') ? `<button class="button small" data-action="attendance" data-client="${esc(client.clientUid || client.id)}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button>` : '<span class="small muted">Solo consulta</span>'}</div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}
+      return `<div class="turn-day"><div class="turn-day-button"><span class="turn-hour">${esc(turn.start)}–${esc(turn.end)}</span><span><b>${esc(turn.discipline)}</b><small>${clients.length} clientes asignados</small></span><span class="vacancy-count">${Math.max(0, capacity - clients.length)} vacantes</span></div><div class="roster">${clients.length > capacity ? `<p class="small status absent">ATENCIÓN: cupo excedido (${clients.length} / ${capacity}). No se pueden asignar más clientes hasta liberar lugares.</p>` : ''}${clients.map(client => `<div class="roster-row"><span>${person(`${client.firstName} ${client.lastName}`)}<small class="roster-id">${esc(client.displayId || client.id)}</small></span>${can('takeAttendance') ? `<button class="button small" data-action="attendance" data-client="${esc(client.clientUid || client.id)}" data-turn="${esc(turn.id)}" data-status="present">Presente</button><button class="button small danger" data-action="attendance" data-client="${client.clientUid}" data-turn="${esc(turn.id)}" data-status="absent">Ausente</button>` : '<span class="small muted">Solo consulta</span>'}</div>`).join('') || '<p class="small muted">No hay clientes asignados a este turno.</p>'}
       ${canAssign ? `<div class="modal-actions"><button class="button" data-action="open-assign-client" data-turn="${esc(turn.id)}">＋ Agregar cliente</button><button class="button" data-action="invite-client" data-turn="${esc(turn.id)}">Invitar cliente nuevo</button></div>` : ''}</div></div>`;
     }).join('') : '<div class="empty"><strong>No hay turnos asignados para este día</strong>Consultá con el dueño del gimnasio.</div>'}</section>`;
 }
@@ -394,7 +399,10 @@ document.addEventListener('click', async event => {
     if (!can('manageClients')) { toast('Tu cuenta no tiene permiso para asignar clientes.'); return; }
     const turnId = button.dataset.turn;
     const turn = state.catalog.turns.find(item => item.id === turnId);
-    const available = state.clients.filter(client => !(client.assignedTurnIds || []).includes(turnId));
+    const assignedCount = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turnId)).length;
+    const capacity = Math.max(0, Number(turn?.capacity) || 0);
+    if (assignedCount >= capacity) { toast(`Este turno está completo (${assignedCount}/${capacity}). No se asignó el cliente.`); return; }
+    const available = state.clients.filter(client => isActiveClient(client) && !(client.assignedTurnIds || []).includes(turnId));
     const options = available.map(client => `<option value="${esc(client.clientUid || client.id)}">${esc(`${client.firstName} ${client.lastName}`)} · ${esc(client.displayId || client.id)}</option>`).join('');
     openModal('Agregar cliente al turno', `<p class="muted">${esc(turn?.discipline || 'Turno')} · ${esc(turn?.start || '')}–${esc(turn?.end || '')}</p>${available.length ? `<label class="field">Cliente<select class="select" id="assign-client-select" required>${options}</select></label>` : '<p>No hay clientes registrados disponibles para agregar a este turno.</p>'}`, `<button class="button" data-close>Cancelar</button>${available.length ? `<button class="button primary" data-action="assign-client-save" data-turn="${esc(turnId)}">Agregar al turno</button>` : `<button class="button primary" data-action="invite-client" data-turn="${esc(turnId)}">Invitar cliente nuevo</button>`}`);
   }
@@ -403,6 +411,11 @@ document.addEventListener('click', async event => {
     try {
       const clientUid = document.querySelector('#assign-client-select')?.value;
       if (!clientUid) { toast('Seleccioná un cliente.'); return; }
+      const turnId = button.dataset.turn;
+      const turn = state.catalog.turns.find(item => item.id === turnId);
+      const assignedCount = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turnId)).length;
+      const capacity = Math.max(0, Number(turn?.capacity) || 0);
+      if (assignedCount >= capacity) { toast(`Este turno está completo (${assignedCount}/${capacity}). No se asignó el cliente.`); return; }
       button.disabled = true;
       await assignClientToTurn({ gymId: membership.gymId, clientUid, turnId: button.dataset.turn });
       modal.close(); toast('Cliente agregado al turno.'); await render();
