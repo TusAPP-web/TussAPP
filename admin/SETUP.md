@@ -7,7 +7,8 @@ TusAPP Admin usa el proyecto Firebase **Punto Electro** (`punto-electro-f3b73`) 
 - Google Authentication: habilitado en Punto Electro.
 - Dominio autorizado: `tusapp-web.github.io`.
 - Configuración web de Punto Electro: guardada en `admin/firebase-config.js`.
-- El panel no lee ni modifica datos de gimnasios, clientes, turnos o pagos.
+- TusAPP Admin lee los datos básicos de gimnasios y el plan vigente para administrar FREE/PRO/GOLD desde el backend.
+- No accede a fichas de clientes, asistencias, turnos, caja ni procesa pagos.
 
 ## 1. Authentication
 
