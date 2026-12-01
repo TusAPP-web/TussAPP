@@ -64,7 +64,7 @@ function whatsappEnabled() {
   });
 }
 function clientTurnManagementEnabled() {
-  return hasPaidPlan(state.gym) && can('manageClients');
+  return can('manageClients');
 }
 function whatsappUrl(phone) {
   let digits = String(phone || "").replace(/\D/g, "");
