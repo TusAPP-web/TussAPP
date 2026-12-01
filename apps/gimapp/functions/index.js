@@ -173,13 +173,14 @@ exports.assignClientToTurn = onCall(options, async (request) => {
     if (!clientSnap.exists || clientSnap.data().status === 'inactive') {
       throw new HttpsError('not-found', 'No se encontró un cliente activo.');
     }
-    if (!catalogSnap.exists || catalogSnap.data().published !== true) {
+    if (!catalogSnap.exists) throw new HttpsError('failed-precondition', 'No se encontró la configuración del catálogo.');
+    if (team.role !== 'owner' && catalogSnap.data().published !== true) {
       throw new HttpsError('failed-precondition', 'El catálogo no está publicado.');
     }
     const turn = (gym.scheduleTurns || []).find(item => item.id === turnId);
-    const catalogTurn = (catalogSnap.data().turns || []).find(item => item.id === turnId);
+    const catalogTurn = (catalogSnap.data().turns || []).find(item => item.id === turnId) || (team.role === 'owner' ? turn : null);
     if (!turn || !catalogTurn) {
-      throw new HttpsError('not-found', 'El turno no está publicado.');
+      throw new HttpsError('not-found', 'El turno no está configurado o publicado.');
     }
     const currentIds = Array.isArray(clientSnap.data().assignedTurnIds) ? clientSnap.data().assignedTurnIds : [];
     if (currentIds.includes(turnId) || memberSnap.exists) return { success: true, alreadyAssigned: true };
