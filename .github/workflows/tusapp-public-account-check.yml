@@ -1,0 +1,30 @@
+name: TusAPP public account checks
+
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'css/responsive.css'
+      - 'cuenta/**'
+      - '.github/workflows/tusapp-public-account-check.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'index.html'
+      - 'css/responsive.css'
+      - 'cuenta/**'
+      - '.github/workflows/tusapp-public-account-check.yml'
+
+jobs:
+  validate-account:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check account JavaScript syntax
+        run: node --input-type=module --check < cuenta/cuenta.js
+      - name: Check Firebase public config exists
+        run: test -s admin/firebase-config.js
