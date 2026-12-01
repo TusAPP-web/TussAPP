@@ -1,6 +1,6 @@
 # Puesta en marcha de TusAPP Admin — etapa inicial
 
-TusAPP Admin usa el proyecto Firebase **Punto Electro** (`punto-electro-f3b73`) para iniciar sesión y consultar el permiso del administrador. GimAPP queda separado y no se modifica.
+TusAPP Admin usa el proyecto Firebase **Punto Electro** (`punto-electro-f3b73`) para iniciar sesión y consultar el permiso del administrador. GimAPP conserva su proyecto separado; el plan se actualiza únicamente desde Cloud Functions con permisos IAM, nunca directamente desde el navegador.
 
 ## Estado de configuración confirmado
 
