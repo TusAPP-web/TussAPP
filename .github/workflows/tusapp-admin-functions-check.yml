@@ -28,4 +28,5 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - run: node --input-type=module --check < ../admin.js
       - run: npm run lint
