@@ -53,7 +53,7 @@ exports.listGimappGyms = onCall(CALLABLE_OPTIONS, async (request) => {
   return { gyms, limit: 200 };
 });
 
-async function syncGymPlan({ gymId, plan, adminUid, grantType = 'manual_admin', requestId = null }) {
+async function syncGymPlan({ gymId, plan, adminUid, grantType = 'manual_admin', requestId = null, expectedCurrentPlan = null }) {
   const gymRef = gimappDb.collection('gyms').doc(gymId);
   const gymSnapshot = await gymRef.get();
   if (!gymSnapshot.exists) {
@@ -99,6 +99,10 @@ async function syncGymPlan({ gymId, plan, adminUid, grantType = 'manual_admin', 
       const latest = await transaction.get(gymRef);
       if (!latest.exists) {
         throw new HttpsError('not-found', 'El gimnasio ya no existe.');
+      }
+      const actualPlan = String(latest.data().plan || 'free').toLowerCase();
+      if (expectedCurrentPlan && actualPlan !== expectedCurrentPlan) {
+        throw new HttpsError('failed-precondition', 'El plan cambió durante la revisión. Actualizá la lista antes de aprobar.');
       }
       transaction.update(gymRef, {
         plan,
@@ -266,14 +270,46 @@ exports.reviewPlanRequest = onCall(CALLABLE_OPTIONS, async (request) => {
     throw new HttpsError('failed-precondition', 'La solicitud contiene un plan no válido.');
   }
 
-  try {
-    const planResult = await syncGymPlan({
-      gymId,
-      plan: requestedPlan,
-      adminUid: request.auth.uid,
-      grantType: 'plan_request_approval',
-      requestId,
+  const currentPlan = String(gymSnapshot.data().plan || 'free').toLowerCase();
+  const planRank = { free: 0, pro: 1, gold: 2 };
+  if (requestedPlan !== currentPlan && !(planRank[requestedPlan] > planRank[currentPlan])) {
+    const message = `El plan actual ya es ${currentPlan.toUpperCase()} y no corresponde activar ${requestedPlan.toUpperCase()} desde esta solicitud.`;
+    await requestRef.update({
+      status: 'rejected',
+      rejectionReason: message,
+      reviewedBy: request.auth.uid,
+      reviewedAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
     });
+    await adminDb.collection('platformPlanAudit').doc().set({
+      appId: 'gimapp',
+      gymId,
+      requestId,
+      adminUid: request.auth.uid,
+      grantType: 'plan_request_superseded',
+      previousPlan: currentPlan,
+      requestedPlan,
+      rejectionReason: message,
+      status: 'completed',
+      createdAt: FieldValue.serverTimestamp(),
+      completedAt: FieldValue.serverTimestamp(),
+    }).catch((auditError) => {
+      console.error('Superseded plan request audit failed', { gymId, code: auditError.code || 'unknown' });
+    });
+    return { success: true, gymId, requestId, status: 'rejected' };
+  }
+
+  try {
+    const planResult = requestedPlan === currentPlan
+      ? { plan: currentPlan }
+      : await syncGymPlan({
+          gymId,
+          plan: requestedPlan,
+          adminUid: request.auth.uid,
+          grantType: 'plan_request_approval',
+          requestId,
+          expectedCurrentPlan: currentPlan,
+        });
     await requestRef.update({
       status: 'approved',
       approvedPlan: requestedPlan,
