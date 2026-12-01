@@ -7,6 +7,10 @@ on:
       - 'admin/firebase.json'
       - 'admin/admin.js'
       - 'admin/index.html'
+      - 'apps/gimapp/firestore.rules'
+      - 'apps/gimapp/firebase.json'
+      - 'apps/gimapp/panel/**'
+      - 'apps/gimapp/tests/**'
       - '.github/workflows/tusapp-admin-functions-check.yml'
   push:
     branches:
@@ -14,6 +18,10 @@ on:
     paths:
       - 'admin/functions/**'
       - 'admin/firebase.json'
+      - 'apps/gimapp/firestore.rules'
+      - 'apps/gimapp/firebase.json'
+      - 'apps/gimapp/panel/**'
+      - 'apps/gimapp/tests/**'
       - '.github/workflows/tusapp-admin-functions-check.yml'
 
 jobs:
@@ -30,3 +38,20 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: node --input-type=module --check < ../admin.js
       - run: npm run lint
+
+  validate-gimapp-plan-rules:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/gimapp/tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install --no-audit --no-fund
+      - run: npx firebase emulators:exec --only firestore --project demo-gimapp-plan-change --config ../firebase.json "npm run test:rules"
