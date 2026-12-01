@@ -56,8 +56,11 @@
         <h2 id="plan-admin-title">Cambiar plan de un gimnasio</h2>
         <p>Esta acción es administrativa. No registra un pago ni confirma una compra.</p>
         <form id="gym-plan-form">
-          <label for="gym-plan-id">ID del gimnasio (gymId)</label>
-          <input id="gym-plan-id" name="gymId" autocomplete="off" required maxlength="128">
+          <label for="gym-plan-id">Gimnasio</label>
+          <select id="gym-plan-id" name="gymId" required>
+            <option value="">Cargando gimnasios…</option>
+          </select>
+          <button class="button button-secondary" id="refresh-gym-list" type="button">Actualizar lista</button>
           <label for="gym-plan-value">Plan a asignar</label>
           <select id="gym-plan-value" name="plan" required>
             <option value="free">FREE</option>
