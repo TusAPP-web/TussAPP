@@ -51,6 +51,23 @@
         <article class="module-card"><span class="module-number">03</span><h2>Pagos</h2><p>Integración futura con un medio de pago.</p><span class="module-status">No conectado</span></article>
         <article class="module-card"><span class="module-number">04</span><h2>Promociones y regalos</h2><p>Base para habilitar accesos promocionales o por tiempo limitado.</p><span class="module-status">Preparación</span></article>
       </div>
+      <section class="plan-admin" aria-labelledby="plan-admin-title">
+        <p class="eyebrow">GESTIÓN ADMINISTRATIVA</p>
+        <h2 id="plan-admin-title">Cambiar plan de un gimnasio</h2>
+        <p>Esta acción es administrativa. No registra un pago ni confirma una compra.</p>
+        <form id="gym-plan-form">
+          <label for="gym-plan-id">ID del gimnasio (gymId)</label>
+          <input id="gym-plan-id" name="gymId" autocomplete="off" required maxlength="128">
+          <label for="gym-plan-value">Plan a asignar</label>
+          <select id="gym-plan-value" name="plan" required>
+            <option value="free">FREE</option>
+            <option value="pro">PRO</option>
+            <option value="gold">GOLD</option>
+          </select>
+          <button class="button button-primary" id="gym-plan-submit" type="submit">Guardar plan</button>
+        </form>
+        <p class="feedback" id="gym-plan-feedback" role="status" aria-live="polite"></p>
+      </section>
       <p class="feedback" id="dashboard-feedback" role="status" aria-live="polite"></p>
     </section>
   </main>
