@@ -164,47 +164,6 @@ service cloud.firestore {
         && request.resource.data.status == resource.data.status
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'absenceNoticeHours', 'scheduleTurns', 'allowScheduleOverlaps', 'updatedAt']);
       allow delete: if false;
-      function validPlanChangeRequest(requestId) {
-        return signedIn()
-          && administrator(gymId)
-          && requestId == request.auth.uid
-          && request.resource.data.requestedBy == request.auth.uid
-          && request.resource.data.keys().hasAll([
-            'requestedBy', 'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt'
-          ])
-          && request.resource.data.keys().hasOnly([
-            'requestedBy', 'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt',
-            'rejectionReason', 'reviewedBy', 'reviewedAt', 'reviewStartedAt', 'reviewErrorCode', 'approvedPlan'
-          ])
-          && request.resource.data.currentPlan == get(/databases/$(database)/documents/gyms/$(gymId)).data.plan
-          && request.resource.data.status == 'pending'
-          && request.resource.data.requestedPlan in ['pro', 'gold']
-          && ((request.resource.data.currentPlan == 'free'
-              && request.resource.data.requestedPlan in ['pro', 'gold'])
-            || (request.resource.data.currentPlan == 'pro'
-              && request.resource.data.requestedPlan == 'gold'))
-          && request.resource.data.createdAt is timestamp
-          && request.resource.data.updatedAt is timestamp;
-      }
-      match /planChangeRequests/{requestId} {
-        allow get: if signedIn()
-          && ((requestId == request.auth.uid && resource.data.requestedBy == request.auth.uid)
-            || administrator(gymId));
-        allow list: if administrator(gymId);
-        allow create: if validPlanChangeRequest(requestId)
-          && request.resource.data.keys().hasOnly([
-            'requestedBy', 'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt'
-          ]);
-        allow update: if signedIn()
-          && requestId == request.auth.uid
-          && resource.data.requestedBy == request.auth.uid
-          && resource.data.status in ['approved', 'rejected']
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt', 'rejectionReason'
-          ])
-          && validPlanChangeRequest(requestId);
-        allow delete: if false;
-      }
       match /team/{userUid} {
         allow get, list: if signedIn() && (resource.data.uid == request.auth.uid || administrator(gymId));
         allow create: if signedIn()
