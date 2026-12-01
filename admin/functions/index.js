@@ -19,6 +19,14 @@ const gimappDb = getFirestore(gimappApp);
 
 const VALID_PLANS = new Set(['free', 'pro', 'gold']);
 const CALLABLE_OPTIONS = { cors: ['https://tusapp-web.github.io'] };
+const PRO_ACCOUNT_LIMIT = 3;
+
+function countReservedSeats(activeMemberCount, pendingInvitations, now = Date.now()) {
+  const validPending = pendingInvitations.filter((invitation) =>
+    invitation.expiresAt?.toMillis?.() > now
+  ).length;
+  return activeMemberCount + validPending;
+}
 
 function requireString(value, field, maxLength = 128) {
   if (typeof value !== 'string' || value.trim().length === 0 || value.length > maxLength || value.includes('/')) {
@@ -94,10 +102,30 @@ async function syncGymPlan({ gymId, plan, adminUid }) {
     }, { merge: true });
 
     await gimappDb.runTransaction(async (transaction) => {
-      const latest = await transaction.get(gymRef);
+      const [latest, activeMembers, pendingInvitations] = await Promise.all([
+        transaction.get(gymRef),
+        transaction.get(gymRef.collection('team').where('active', '==', true)),
+        transaction.get(gymRef.collection('teamInvitations').where('status', '==', 'pending')),
+      ]);
       if (!latest.exists) {
         throw new HttpsError('not-found', 'El gimnasio ya no existe.');
       }
+
+      const currentPlan = String(latest.data().plan || 'free').toLowerCase();
+      if (plan === 'pro' && currentPlan !== 'pro') {
+        const reservedSeats = countReservedSeats(
+          activeMembers.size,
+          pendingInvitations.docs.map((document) => document.data())
+        );
+        if (reservedSeats > PRO_ACCOUNT_LIMIT) {
+          throw new HttpsError(
+            'failed-precondition',
+            `No se puede cambiar a Pro: hay ${reservedSeats} cuentas activas o invitaciones vigentes. Pro permite hasta ${PRO_ACCOUNT_LIMIT} cuentas contando al dueño. Primero el dueño debe desactivar cuentas o revocar invitaciones.`,
+            { reason: 'pro-account-capacity-exceeded', reservedSeats, limit: PRO_ACCOUNT_LIMIT }
+          );
+        }
+      }
+
       transaction.update(gymRef, {
         plan,
         planExpiresAt: null,
@@ -122,6 +150,30 @@ async function syncGymPlan({ gymId, plan, adminUid }) {
 
     return { success: true, gymId, previousPlan, plan, auditId: auditRef.id };
   } catch (error) {
+    if (error.code === 'failed-precondition' &&
+        error.details?.reason === 'pro-account-capacity-exceeded') {
+      // The plan was not changed in GimAPP. Keep the central record aligned
+      // with the current local plan rather than leaving a failed PRO grant.
+      await subscriptionRef.set({
+        appId: 'gimapp',
+        businessId: gymId,
+        plan: previousPlan,
+        accessStatus: 'active',
+        grantType: 'manual_admin',
+        syncStatus: 'synced',
+        updatedBy: adminUid,
+        updatedAt: FieldValue.serverTimestamp(),
+        ...(subscriptionSnapshot.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+      }, { merge: true }).catch(() => undefined);
+      await auditRef.update({
+        status: 'rejected',
+        failureCode: 'pro-account-capacity-exceeded',
+        failureMessage: error.message,
+        completedAt: FieldValue.serverTimestamp(),
+      }).catch(() => undefined);
+      throw error;
+    }
+
     await subscriptionRef.update({
       syncStatus: 'failed',
       lastSyncErrorCode: error.code || 'unknown',
