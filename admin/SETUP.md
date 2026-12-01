@@ -26,7 +26,7 @@ El panel consulta el documento `platformAdmins/{uid}` en Firestore del proyecto 
 
 No desplegar las reglas de `apps/gimapp/firestore.rules` en Punto Electro: ese archivo pertenece a GimAPP y no debe usarse como reemplazo de las reglas de Punto Electro.
 
-Cuando se revisen las reglas actuales, agregar dentro del bloque raíz de Firestore una regla específica para `platformAdmins/{uid}` que permita al usuario autenticado leer únicamente su propio documento cuando `enabled == true`, y que niegue escrituras desde el navegador. Antes de publicar, comprobar que no exista una regla más amplia que permita acceso a todos los documentos; las reglas de Firestore se combinan por OR.
+Integrar el fragmento de [`PLATFORM-ADMIN-RULES-SNIPPET.md`](./PLATFORM-ADMIN-RULES-SNIPPET.md) dentro de las reglas actuales de Firestore para `platformAdmins/{uid}`. No reemplazar las reglas publicadas. Antes de publicar, comprobar que no exista una regla más amplia que permita acceso a todos los documentos; las reglas de Firestore se combinan por OR.
 
 ## 3. Crear la cuenta administradora
 
