@@ -100,6 +100,10 @@ async function syncGymPlan({ gymId, plan, adminUid }) {
       }
       transaction.update(gymRef, {
         plan,
+        planExpiresAt: null,
+        planSource: 'platform_admin',
+        planGrantedBy: adminUid,
+        planGrantReason: 'Asignado manualmente desde TusAPP Admin',
         planUpdatedAt: FieldValue.serverTimestamp(),
       });
     });
