@@ -13,12 +13,14 @@ import {
   getDoc,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { ADMIN_FIREBASE_CONFIG } from './firebase-config.js';
+import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-functions.js';
 
 // TusAPP Admin usa Punto Electro solo para autenticación y autorización.
 // No accede a datos de GimAPP, clientes, gimnasios, turnos ni pagos.
 const app = initializeApp(ADMIN_FIREBASE_CONFIG, 'tusapp-admin-portal');
 const auth = getAuth(app);
 const db = getFirestore(app);
+const functions = getFunctions(app, 'us-central1');
 const provider = new GoogleAuthProvider();
 provider.setCustomParameters({ prompt: 'select_account' });
 
@@ -28,6 +30,9 @@ const loginButton = document.getElementById('login-button');
 const emailLoginForm = document.getElementById('email-login-form');
 const emailLoginButton = document.getElementById('email-login-button');
 const logoutButton = document.getElementById('logout-button');
+const planForm = document.getElementById('gym-plan-form');
+const planSubmitButton = document.getElementById('gym-plan-submit');
+const planFeedback = document.getElementById('gym-plan-feedback');
 const feedback = document.getElementById('feedback');
 const dashboardFeedback = document.getElementById('dashboard-feedback');
 const welcome = document.getElementById('admin-welcome');
@@ -98,6 +103,33 @@ emailLoginForm.addEventListener('submit', async event => {
     showLogin(getLoginErrorMessage(error));
   } finally {
     emailLoginButton.disabled = false;
+  }
+});
+
+planForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const gymId = document.getElementById('gym-plan-id').value.trim();
+  const plan = document.getElementById('gym-plan-value').value;
+  planSubmitButton.disabled = true;
+  planFeedback.textContent = 'Verificando permisos y actualizando el plan…';
+  try {
+    const setGymPlan = httpsCallable(functions, 'setGymPlan');
+    const result = await setGymPlan({ gymId, plan });
+    const data = result.data;
+    planFeedback.textContent = `Gimnasio ${data.gymId}: ${data.previousPlan} → ${data.plan}. Cambio registrado.`;
+    planForm.reset();
+  } catch (error) {
+    if (error.code === 'functions/permission-denied') {
+      planFeedback.textContent = 'Tu cuenta no tiene permiso para administrar planes.';
+    } else if (error.code === 'functions/not-found') {
+      planFeedback.textContent = 'No se encontró el gimnasio. Revisá el ID.';
+    } else if (error.code === 'functions/unauthenticated') {
+      planFeedback.textContent = 'La sesión venció. Volvé a ingresar.';
+    } else {
+      planFeedback.textContent = 'No se pudo actualizar el plan. Revisá el estado y el registro de auditoría antes de reintentar.';
+    }
+  } finally {
+    planSubmitButton.disabled = false;
   }
 });
 
