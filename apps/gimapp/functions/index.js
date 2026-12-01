@@ -6,6 +6,10 @@ const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestor
 initializeApp();
 const db = getFirestore();
 const options = { region: 'southamerica-east1' };
+function isActiveEnrollment(client) {
+  const status = String(client?.status ?? '').trim().toLocaleLowerCase('es-AR');
+  return !status || ['active', 'activo', 'enabled', 'habilitado'].includes(status);
+}
 function required(value, label, max = 160) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > max) {
     throw new HttpsError('invalid-argument', 'Revisá ' + label + '.');
@@ -84,7 +88,7 @@ exports.enrollClientInTurn = onCall(options, async (request) => {
   if (!/^[A-Za-z0-9_-]+$/.test(gymId) || !/^[A-Za-z0-9_-]+$/.test(turnId)) throw new HttpsError('invalid-argument', 'Identificador inválido.');
   const uid = request.auth.uid;
   const r = refs(gymId, uid);
-  const enrollment = db.doc('gyms/' + gymId + '/turnEnrollments/' + turnId);
+  const enrollment = db.doc('gyms/' + gymId + '/turnEnrollment/' + turnId);
   const member = enrollment.collection('members').doc(uid);
   const assignedQuery = db.collection('gyms/' + gymId + '/clients').where('assignedTurnIds', 'array-contains', turnId);
   return db.runTransaction(async tx => {
@@ -111,7 +115,7 @@ exports.enrollClientInTurn = onCall(options, async (request) => {
     if (!Number.isInteger(capacity) || capacity < 1) throw new HttpsError('failed-precondition', 'El cupo del turno es inválido.');
     // El documento del contador serializa las inscripciones concurrentes.
     // Se respeta también a los clientes que ya estaban asignados por el panel.
-    const enrolled = Math.max(assignedSnap.size, Number(enrollmentSnap.data()?.enrolled) || 0);
+    const enrolled = assignedSnap.docs.filter(item => isActiveEnrollment(item.data())).length;
     if (enrolled >= capacity) throw new HttpsError('resource-exhausted', 'Se ocuparon las vacantes. Actualizá los horarios.');
     const next = enrolled + 1;
     tx.create(member, { clientUid: uid, turnId, status: 'active', enrolledAt: FieldValue.serverTimestamp() });
@@ -146,7 +150,7 @@ exports.assignClientToTurn = onCall(options, async (request) => {
   const teamRef = db.doc('gyms/' + gymId + '/team/' + uid);
   const clientRef = db.doc('gyms/' + gymId + '/clients/' + clientUid);
   const catalogRef = db.doc('publicCatalog/' + gymId);
-  const enrollmentRef = db.doc('gyms/' + gymId + '/turnEnrollments/' + turnId);
+  const enrollmentRef = db.doc('gyms/' + gymId + '/turnEnrollment/' + turnId);
   const memberRef = enrollmentRef.collection('members').doc(clientUid);
   const assignedQuery = db.collection('gyms/' + gymId + '/clients').where('assignedTurnIds', 'array-contains', turnId);
   return db.runTransaction(async tx => {
@@ -160,11 +164,12 @@ exports.assignClientToTurn = onCall(options, async (request) => {
     const gym = gymSnap.data(), team = teamSnap.data();
     const expiry = gym.planExpiresAt;
     const paid = ['pro', 'gold'].includes(gym.plan) && (!expiry || expiry.toMillis() > Date.now());
-    if (!paid) throw new HttpsError('failed-precondition', 'La asignación de clientes está disponible en Pro y Gold.');
     const allowed = team.role === 'owner' ||
       (!team.permissions && team.role === 'complete') ||
       team.permissions?.manageClients === true;
     if (!allowed) throw new HttpsError('permission-denied', 'Tu cuenta no tiene permiso para asignar clientes.');
+    // En FREE el dueño puede asignar desde la ficha; el calendario sigue bloqueado por la interfaz.
+    if (!paid && team.role !== 'owner') throw new HttpsError('failed-precondition', 'La gestión de equipo requiere Pro o Gold.');
     if (!clientSnap.exists || clientSnap.data().status === 'inactive') {
       throw new HttpsError('not-found', 'No se encontró un cliente activo.');
     }
@@ -182,12 +187,7 @@ exports.assignClientToTurn = onCall(options, async (request) => {
     if (!Number.isInteger(capacity) || capacity < 1) throw new HttpsError('failed-precondition', 'El cupo del turno no es válido.');
     // Recuperar el cupo ya ocupado que viene de la programación/catalogo
     // cuando el contador dedicado aún no existe o quedó inicializado en cero.
-    const enrolled = Math.max(
-      assignedSnap.size,
-      Number(enrollmentSnap.data()?.enrolled) || 0,
-      Number(turn.enrolled) || 0,
-      Number(catalogTurn.enrolled) || 0,
-    );
+    const enrolled = assignedSnap.docs.filter(item => isActiveEnrollment(item.data())).length;
     if (enrolled >= capacity) throw new HttpsError('resource-exhausted', 'No quedan vacantes en este turno.');
     const next = enrolled + 1;
     tx.set(memberRef, { clientUid, turnId, status: 'active', enrolledAt: FieldValue.serverTimestamp() });
@@ -254,7 +254,7 @@ exports.approveClientRequest = onCall(options, async (request) => {
       return { id, capacity };
     });
     const reads = await Promise.all(selected.map(async turn => {
-      const counterRef = db.doc('gyms/' + gymId + '/turnEnrollments/' + turn.id);
+      const counterRef = db.doc('gyms/' + gymId + '/turnEnrollment/' + turn.id);
       const memberRef = counterRef.collection('members').doc(clientUid);
       const assignedQuery = db.collection('gyms/' + gymId + '/clients').where('assignedTurnIds', 'array-contains', turn.id);
       const [counterSnap, memberSnap, assignedSnap] = await Promise.all([
@@ -266,7 +266,7 @@ exports.approveClientRequest = onCall(options, async (request) => {
       if (item.memberSnap.exists || item.assignedSnap.docs.some(doc => doc.id === clientUid)) {
         throw new HttpsError('already-exists', 'El cliente ya figura en uno de los turnos seleccionados.');
       }
-      const enrolled = Math.max(item.assignedSnap.size, Number(item.counterSnap.data()?.enrolled) || 0);
+      const enrolled = item.assignedSnap.docs.filter(doc => isActiveEnrollment(doc.data())).length;
       if (enrolled >= item.capacity) throw new HttpsError('resource-exhausted', 'No quedan vacantes en uno de los turnos seleccionados.');
       item.next = enrolled + 1;
     }
