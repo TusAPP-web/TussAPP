@@ -19,7 +19,8 @@
 3. Desplegar las Functions usando el proyecto Punto Electro y este archivo de configuración:
    `firebase deploy --config admin/firebase.json --project punto-electro-f3b73 --only functions:tusapp-admin`
 4. Identificar la cuenta de servicio que ejecuta la función en Punto Electro. En `gimapp-67719`, crear un rol IAM personalizado con solo los permisos de Firestore necesarios para leer/listar y actualizar datos (por ejemplo `datastore.entities.get`, `datastore.entities.list`, `datastore.entities.update` y los permisos de transacción/metadatos que el entorno requiera). No conceder `roles/datastore.user` por defecto: incluye permisos de creación y eliminación y es de alcance de proyecto. No guardar credenciales de servicio en GitHub.
-5. Probar primero con el gimnasio de prueba y confirmar el cambio de plan, la restricción de acceso a la función y el registro de auditoría.
+5. Desplegar las reglas actualizadas de GimAPP (incluyen las solicitudes de plan) sin reemplazar otras reglas: `firebase deploy --config apps/gimapp/firebase.json --project gimapp-67719 --only firestore:rules`.
+6. Probar primero con el gimnasio de prueba y confirmar el cambio de plan, la restricción de acceso a la función y el registro de auditoría.
 
 ## Límite de esta etapa
 
