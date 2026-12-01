@@ -18,6 +18,7 @@ import {
   writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { getFirebaseServices } from '../firebase.js';
+import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-functions.js';
 
 function cleanText(value) { return String(value || '').trim().replace(/\s+/g, ' '); }
 function isActiveEnrollment(client) {
@@ -26,11 +27,15 @@ function isActiveEnrollment(client) {
 }
 function gymDoc(db, gymId) { return doc(db, 'gyms', gymId); }
 
+async function callTeamFunction(name, data) {
+  const { app } = await getFirebaseServices();
+  const callable = httpsCallable(getFunctions(app, 'southamerica-east1'), name);
+  const result = await callable(data);
+  return result.data;
+}
+
 export async function getGymProfile(gymId) {
-  const { db } = await getFirebaseServices();
-  const snapshot = await getDoc(gymDoc(db, gymId));
-  if (!snapshot.exists()) throw new Error('No se encontró el gimnasio de esta cuenta.');
-  return { id: snapshot.id, ...snapshot.data() };
+  return (await getGymWorkspace(gymId)).gym;
 }
 
 export async function getPendingRequests(gymId) {
@@ -44,10 +49,23 @@ export async function getPendingRequests(gymId) {
     .sort((a, b) => (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0));
 }
 
-export async function getClients(gymId) {
+export async function getClients(gymId, assignedTurnIds = null) {
   const { db } = await getFirebaseServices();
-  const snapshot = await getDocs(query(collection(db, 'gyms', gymId, 'clients'), orderBy('lastName', 'asc'), limit(500)));
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+  const clientsRef = collection(db, 'gyms', gymId, 'clients');
+  if (!Array.isArray(assignedTurnIds)) {
+    const snapshot = await getDocs(query(clientsRef, orderBy('lastName', 'asc'), limit(500)));
+    return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+  }
+  const ids = [...new Set(assignedTurnIds.filter(id => typeof id === 'string' && id))];
+  if (!ids.length) return [];
+  const chunks = [];
+  for (let index = 0; index < ids.length; index += 30) chunks.push(ids.slice(index, index + 30));
+  const snapshots = await Promise.all(chunks.map(group =>
+    getDocs(query(clientsRef, where('assignedTurnIds', 'array-contains-any', group), limit(500)))
+  ));
+  const unique = new Map();
+  snapshots.forEach(snapshot => snapshot.docs.forEach(item => unique.set(item.id, { id: item.id, ...item.data() })));
+  return [...unique.values()].sort((a, b) => String(a.lastName || '').localeCompare(String(b.lastName || ''), 'es'));
 }
 
 export async function getClientAttendance({ gymId, clientUid }) {
@@ -68,18 +86,7 @@ export async function getCashEntries(gymId) {
 }
 
 export async function getCatalogConfiguration(gymId) {
-  const { db } = await getFirebaseServices();
-  const [gymSnapshot, catalogSnapshot] = await Promise.all([
-    getDoc(gymDoc(db, gymId)),
-    getDoc(doc(db, 'publicCatalog', gymId)),
-  ]);
-  const catalog = catalogSnapshot.exists() ? catalogSnapshot.data() : { gymName: '', turns: [], published: false };
-  const gym = gymSnapshot.exists() ? gymSnapshot.data() : {};
-  return {
-    ...catalog,
-    turns: Array.isArray(gym.scheduleTurns) ? gym.scheduleTurns : (Array.isArray(catalog.turns) ? catalog.turns : []),
-    allowScheduleOverlaps: gym.allowScheduleOverlaps === true,
-  };
+  return (await getGymWorkspace(gymId)).catalog;
 }
 
 export async function saveGymSchedule({ gymId, turns, allowScheduleOverlaps, gymName, published }) {
@@ -134,62 +141,8 @@ async function syncPublicCatalogEnrollment(gymId) {
   await setDoc(publicRef, { turns, turnIds: turns.map(turn => turn.id), updatedAt: serverTimestamp() }, { merge: true });
 }
 
-export async function approveRequest({ gymId, requestId, actorUid, assignedTurnIds = [] }) {
-  const { db } = await getFirebaseServices();
-  const requestRef = doc(db, 'gyms', gymId, 'requests', requestId);
-  const requestSnapshot = await getDoc(requestRef);
-  if (!requestSnapshot.exists()) throw new Error('La solicitud ya no existe.');
-  const request = requestSnapshot.data();
-  if (request.status !== 'pending') throw new Error('La solicitud ya fue atendida.');
-
-  const publicSnapshot = await getDoc(doc(db, 'publicCatalog', gymId));
-  if (!publicSnapshot.exists() || publicSnapshot.data().published !== true) throw new Error('El catálogo de este gimnasio no está publicado.');
-  const catalog = publicSnapshot.data();
-  const clientRef = doc(db, 'gyms', gymId, 'clients', request.clientUid);
-  const [existingClientSnapshot, clientsSnapshot] = await Promise.all([
-    getDoc(clientRef),
-    getDocs(collection(db, 'gyms', gymId, 'clients')),
-  ]);
-  const existingClient = existingClientSnapshot.exists() ? existingClientSnapshot.data() : null;
-  const existingAssignedTurnIds = Array.isArray(existingClient?.assignedTurnIds) ? existingClient.assignedTurnIds : [];
-  const requestedTurnIds = Array.isArray(request.requestedTurnIds) ? [...new Set(request.requestedTurnIds)] : [];
-  // Una solicitud sin turno también puede aprobarse como alta; el cliente podrá pedir horarios después.
-  const finalAssignedTurnIds = [...new Set([
-    ...existingAssignedTurnIds,
-    ...requestedTurnIds,
-    ...(Array.isArray(assignedTurnIds) ? assignedTurnIds : []),
-  ])];
-  const activeClients = clientsSnapshot.docs.map(item => item.data()).filter(client => isActiveEnrollment(client));
-  const publishedTurnIds = new Set(Array.isArray(catalog.turnIds) ? catalog.turnIds : []);
-  const publicTurns = Array.isArray(catalog.turns) ? catalog.turns : [];
-  for (const turnId of requestedTurnIds) {
-    if (existingAssignedTurnIds.includes(turnId)) continue;
-    const turn = publicTurns.find(item => item.id === turnId);
-    if (!publishedTurnIds.has(turnId) || !turn) throw new Error('Uno de los horarios solicitados ya no está publicado. Actualizá el catálogo antes de aprobar.');
-    const enrolled = activeClients.filter(client => Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turnId)).length;
-    if (enrolled >= Number(turn.capacity)) throw new Error(`El horario ${turn.day} ${turn.start}–${turn.end} ya completó su cupo. No se aprobó la solicitud.`);
-  }
-
-  const displayId = existingClient?.displayId || `CL-${request.clientUid.slice(0, 8).toUpperCase()}`;
-  const batch = writeBatch(db);
-  batch.set(clientRef, {
-    clientUid: request.clientUid,
-    displayId,
-    firstName: request.firstName,
-    lastName: request.lastName,
-    phone: request.phone,
-    birthDate: request.birthDate || existingClient?.birthDate || null,
-    email: request.email || null,
-    assignedTurnIds: finalAssignedTurnIds,
-    status: 'active',
-    joinedAt: existingClient?.joinedAt || serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  }, { merge: true });
-  batch.update(requestRef, { status: 'approved', clientId: displayId, reviewedBy: actorUid, reviewedAt: serverTimestamp(), updatedAt: serverTimestamp() });
-  batch.set(doc(db, 'gyms', gymId, 'audit', `request-approved-${requestId}-${Date.now()}`), { type: 'request-approved', requestId, clientUid: request.clientUid, actorUid, createdAt: serverTimestamp() });
-  await batch.commit();
-  await syncPublicCatalogEnrollment(gymId);
-  return { clientId: displayId };
+export async function approveRequest({ gymId, requestId, assignedTurnIds = [] }) {
+  return callTeamFunction('approveClientRequest', { gymId, requestId, assignedTurnIds });
 }
 
 export async function rejectRequest({ gymId, requestId, actorUid, message = '' }) {
@@ -296,7 +249,9 @@ async function mutateClientTurn({ gymId, clientUid, actorUid, turnId, fromTurnId
   }
   return { catalogSynced };
 }
-export async function assignClientToTurn(args) { return mutateClientTurn({ ...args, action: 'assign' }); }
+export async function assignClientToTurn({ gymId, clientUid, turnId }) {
+  return callTeamFunction('assignClientToTurn', { gymId, clientUid, turnId });
+}
 export async function changeClientTurn(args) { return mutateClientTurn({ ...args, action: 'change' }); }
 export async function removeClientFromTurn(args) { return mutateClientTurn({ ...args, action: 'remove' }); }
 export async function addCashEntry({ gymId, type, amount, category, note, date, actorUid }) {
@@ -359,4 +314,27 @@ export async function closeSchedulePoll({ gymId, pollId }) {
     status: 'closed',
     closedAt: serverTimestamp(),
   });
+}
+
+
+export async function getGymWorkspace(gymId) {
+  return callTeamFunction('getGymWorkspace', { gymId });
+}
+export async function getClientProfile({ gymId, clientUid }) {
+  return callTeamFunction('getClientProfile', { gymId, clientUid });
+}
+export async function listTeam(gymId) {
+  return callTeamFunction('listTeam', { gymId });
+}
+export async function createTeamInvitation(values) {
+  return callTeamFunction('createTeamInvitation', values);
+}
+export async function updateTeamMember(values) {
+  return callTeamFunction('updateTeamMember', values);
+}
+export async function revokeTeamInvitation(values) {
+  return callTeamFunction('revokeTeamInvitation', values);
+}
+export async function deactivateTeamMember(values) {
+  return callTeamFunction('deactivateTeamMember', values);
 }
