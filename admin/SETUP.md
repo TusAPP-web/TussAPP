@@ -55,14 +55,18 @@ Abrir:
 `https://tusapp-web.github.io/TussAPP/admin/`
 
 - Una cuenta sin documento habilitado debe quedar fuera.
-- La cuenta cuyo UID tiene `enabled: true` debe entrar al panel inicial.
-- El panel es informativo: todavía no administra planes ni procesa pagos.
+- La cuenta cuyo UID tiene `enabled: true` debe entrar al panel de administración.
+- Desde el panel se pueden asignar, cambiar o revocar FREE/PRO/GOLD de GimAPP manualmente, una vez desplegadas las funciones y configurados los permisos IAM.
+- Cada administrador habilitado tiene actualmente el mismo permiso para gestionar planes. Habilitá solo personas de confianza; los roles administrativos más granulares quedan para una etapa posterior.
+- No hay checkout, verificación de pago ni login/cuenta pública para visitantes del catálogo.
 
 ## Seguridad y alcance
 
 La configuración web de Firebase es pública y está pensada para el navegador. No incluir claves privadas, credenciales de cuentas de servicio ni secretos de OAuth en el repositorio.
 
-Para administrar planes en los Firebase de otras aplicaciones se necesitará un backend seguro con permisos mínimos y validación de autorización en cada aplicación.
+TusAPP Admin autentica solo a administradores autorizados. El catálogo público no requiere login. Los propietarios de las apps no solicitan upgrades desde TusAPP en esta etapa.
+
+La integración actual administra GimAPP mediante un backend seguro y permisos IAM. TurnAPP, ComprAPP y las futuras apps deberán incorporarse por separado con validación de autorización en cada aplicación; no es necesario migrarlas a un único Firebase.
 
 
 ## Gestión inicial de planes (nueva etapa)
