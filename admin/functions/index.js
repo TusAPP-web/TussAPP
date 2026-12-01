@@ -18,6 +18,7 @@ const gimappApp = initializeApp({
 const gimappDb = getFirestore(gimappApp);
 
 const VALID_PLANS = new Set(['free', 'pro', 'gold']);
+const CALLABLE_OPTIONS = { cors: ['https://tusapp-web.github.io'] };
 
 function requireString(value, field, maxLength = 128) {
   if (typeof value !== 'string' || value.trim().length === 0 || value.length > maxLength || value.includes('/')) {
@@ -33,7 +34,7 @@ async function requirePlatformAdmin(uid) {
   }
 }
 
-exports.listGimappGyms = onCall(async (request) => {
+exports.listGimappGyms = onCall(CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Iniciá sesión para continuar.');
   }
@@ -52,7 +53,7 @@ exports.listGimappGyms = onCall(async (request) => {
   return { gyms, limit: 200 };
 });
 
-exports.setGymPlan = onCall(async (request) => {
+exports.setGymPlan = onCall(CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Iniciá sesión para continuar.');
   }
