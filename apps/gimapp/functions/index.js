@@ -152,6 +152,7 @@ exports.assignClientToTurn = onCall(options, async (request) => {
   const catalogRef = db.doc('publicCatalog/' + gymId);
   const enrollmentRef = db.doc('gyms/' + gymId + '/turnEnrollment/' + turnId);
   const memberRef = enrollmentRef.collection('members').doc(clientUid);
+  const historyRef = db.collection('gyms/' + gymId + '/clientAssignmentHistory').doc();
   const assignedQuery = db.collection('gyms/' + gymId + '/clients').where('assignedTurnIds', 'array-contains', turnId);
   return db.runTransaction(async tx => {
     const [gymSnap, teamSnap, clientSnap, catalogSnap, enrollmentSnap, memberSnap, assignedSnap] = await Promise.all([
@@ -196,6 +197,11 @@ exports.assignClientToTurn = onCall(options, async (request) => {
     tx.update(clientRef, { assignedTurnIds: [...new Set([...currentIds, turnId])], status: 'active', updatedAt: FieldValue.serverTimestamp() });
     tx.update(catalogRef, { turns: (catalogSnap.data().turns || []).map(item => item.id === turnId ? { ...item, enrolled: next } : item), updatedAt: FieldValue.serverTimestamp() });
     tx.update(gymRef, { scheduleTurns: (gym.scheduleTurns || []).map(item => item.id === turnId ? { ...item, enrolled: next } : item), updatedAt: FieldValue.serverTimestamp() });
+    tx.set(historyRef, {
+      clientUid, actorUid: uid, action: 'assigned', fromTurnId: null, fromTurnLabel: null,
+      turnId, turnLabel: turn.day + ' ' + turn.start + '–' + turn.end + ' · ' + turn.discipline,
+      createdAt: FieldValue.serverTimestamp(),
+    });
     tx.set(db.doc('gyms/' + gymId + '/audit/client-assigned-' + clientUid + '-' + turnId), {
       type: 'client-assigned-to-turn', clientUid, turnId, actorUid: uid, createdAt: FieldValue.serverTimestamp(),
     });
