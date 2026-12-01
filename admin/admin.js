@@ -154,6 +154,9 @@ planForm.addEventListener('submit', async event => {
   } catch (error) {
     if (error.code === 'functions/permission-denied') {
       planFeedback.textContent = 'Tu cuenta no tiene permiso para administrar planes.';
+    } else if (error.code === 'functions/failed-precondition' &&
+        error.details?.reason === 'pro-account-capacity-exceeded') {
+      planFeedback.textContent = error.message;
     } else if (error.code === 'functions/not-found') {
       planFeedback.textContent = 'No se encontró el gimnasio. Revisá el ID.';
     } else if (error.code === 'functions/unauthenticated') {
