@@ -55,7 +55,8 @@ export async function createPlanChangeRequest({ gymId, ownerUid, requestedPlan }
     status: 'pending',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  });
+    rejectionReason: null,
+  }, { merge: true });
   return { requestId: ownerUid };
 }
 
