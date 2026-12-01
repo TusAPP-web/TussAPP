@@ -18,17 +18,15 @@ Este documento registra únicamente comportamientos encontrados en el código y 
 | Gestión directa de clientes desde vacantes/calendario | No disponible | Disponible | PR #5 y validaciones del panel |
 | Enlace de WhatsApp desde el teléfono del cliente | No disponible | Disponible | PR #3 y PR #4 |
 
-## Solicitud de mejora implementada en esta etapa
+## Asignación administrativa de planes
 
-- El propietario puede solicitar PRO o GOLD desde la pestaña Planes.
-- Solo se permite una solicitud en curso por propietario y gimnasio.
-- Los estados son pendiente, en revisión, aprobada o rechazada.
-- La aprobación la realiza TusAPP Admin; el plan se sincroniza centralmente y en el documento local que GimAPP consulta.
-- La solicitud no cobra ni activa el plan antes de la aprobación.
+- El administrador autorizado de TusAPP Admin asigna, modifica o revoca FREE, PRO o GOLD.
+- El propietario del gimnasio no solicita ni cambia su plan desde GimAPP en esta etapa.
+- La asignación administrativa no cobra ni verifica un pago; es una autorización manual (por ejemplo, una promoción o un beneficio concedido).
 
 ## Lo que todavía no está implementado como autoservicio
 
-- La pantalla **Planes** de GimAPP muestra el plan actual, permite solicitar PRO/GOLD y muestra el estado de la solicitud.
+- La pantalla **Planes** de GimAPP muestra el plan actual y explica que los cambios se gestionan desde TusAPP Admin.
 - No hay checkout ni activación automática por pago.
 - No hay precios ni periodicidad configurados.
 - No hay vencimiento, renovación, cancelación, reembolso ni período de gracia.
@@ -36,4 +34,4 @@ Este documento registra únicamente comportamientos encontrados en el código y 
 
 ## Criterio para la siguiente etapa
 
-No agregar ni quitar funciones de un plan por iniciativa. Primero se debe confirmar la matriz comercial definitiva. La etapa actual permite al propietario solicitar una mejora y al administrador autorizado aprobarla o rechazarla; la aprobación cambia el valor del plan que GimAPP ya consulta.
+No agregar ni quitar funciones de un plan por iniciativa. Primero se debe confirmar la matriz comercial definitiva. La etapa actual permite al administrador autorizado asignar directamente el plan desde TusAPP Admin; GimAPP consulta el campo local sincronizado.
