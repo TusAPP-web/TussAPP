@@ -1,0 +1,9 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "tusapp-admin",
+      "runtime": "nodejs22"
+    }
+  ]
+}

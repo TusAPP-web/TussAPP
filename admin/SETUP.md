@@ -26,7 +26,7 @@ El panel consulta el documento `platformAdmins/{uid}` en Firestore del proyecto 
 
 No desplegar las reglas de `apps/gimapp/firestore.rules` en Punto Electro: ese archivo pertenece a GimAPP y no debe usarse como reemplazo de las reglas de Punto Electro.
 
-Cuando se revisen las reglas actuales, agregar dentro del bloque raíz de Firestore una regla específica para `platformAdmins/{uid}` que permita al usuario autenticado leer únicamente su propio documento cuando `enabled == true`, y que niegue escrituras desde el navegador. Antes de publicar, comprobar que no exista una regla más amplia que permita acceso a todos los documentos; las reglas de Firestore se combinan por OR.
+Integrar el fragmento de [`PLATFORM-ADMIN-RULES-SNIPPET.md`](./PLATFORM-ADMIN-RULES-SNIPPET.md) dentro de las reglas actuales de Firestore para `platformAdmins/{uid}`. No reemplazar las reglas publicadas. Antes de publicar, comprobar que no exista una regla más amplia que permita acceso a todos los documentos; las reglas de Firestore se combinan por OR.
 
 ## 3. Crear la cuenta administradora
 
@@ -63,3 +63,10 @@ Abrir:
 La configuración web de Firebase es pública y está pensada para el navegador. No incluir claves privadas, credenciales de cuentas de servicio ni secretos de OAuth en el repositorio.
 
 Para administrar planes en los Firebase de otras aplicaciones se necesitará un backend seguro con permisos mínimos y validación de autorización en cada aplicación.
+
+
+## Gestión inicial de planes (nueva etapa)
+
+La consola permite asignar, modificar o revocar FREE, PRO o GOLD manualmente desde TusAPP Admin. En esta etapa los propietarios no solicitan upgrades desde GimAPP. Antes de usarla, seguí todos los requisitos y el procedimiento de despliegue de [`PLANES-IMPLEMENTACION.md`](./PLANES-IMPLEMENTACION.md).
+
+La función se ejecuta en el proyecto Firebase Punto Electro y actualiza GimAPP mediante una cuenta de servicio autorizada. Antes de conceder IAM, leé la nota sobre permisos personalizados en `PLANES-IMPLEMENTACION.md`; no otorgues permisos de escritura al navegador ni despliegues las reglas de GimAPP sobre Punto Electro.
