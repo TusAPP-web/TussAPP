@@ -64,9 +64,7 @@ function whatsappEnabled() {
   });
 }
 function clientTurnManagementEnabled() {
-  // The gym document is the canonical plan source for this membership.
-  const plan = String(state.gym?.plan || '').trim().toLowerCase();
-  return plan === 'pro' || plan === 'gold';
+  return hasPaidPlan(state.gym) && can('manageClients');
 }
 function whatsappUrl(phone) {
   let digits = String(phone || "").replace(/\D/g, "");
