@@ -4,7 +4,11 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { countReservedSeats, proCapacityExceeded } = require('./plan-capacity');
 
-setGlobalOptions({ region: 'us-central1', maxInstances: 3 });
+setGlobalOptions({
+  region: 'us-central1',
+  maxInstances: 3,
+  serviceAccount: 'tusapp-admin-runtime@punto-electro-f3b73.iam.gserviceaccount.com',
+});
 
 // TusAPP Admin runs in Punto Electro. GimAPP remains in its own Firebase project.
 // The deployed function service account must be granted Firestore access in GimAPP.
