@@ -1,0 +1,30 @@
+# Estado actual de planes en GimAPP
+
+Este documento registra únicamente comportamientos encontrados en el código y en los cambios ya fusionados. No constituye una nueva definición comercial de FREE, PRO o GOLD.
+
+## Fuente actual del plan
+
+- El campo que consulta GimAPP es `gyms/{gymId}.plan`.
+- Al crear un gimnasio, Firestore exige que el plan inicial sea `free`.
+- Las reglas de Firestore impiden que el propietario cambie el plan desde el cliente.
+- La función de TusAPP Admin propuesta actualiza ese campo desde el servidor y registra la operación.
+
+## Funciones que ya tienen una condición de plan
+
+| Función | FREE | PRO / GOLD | Evidencia de implementación |
+|---|---|---|---|
+| Asignar, cambiar o quitar horarios desde la ficha del cliente | Disponible para el propietario | Disponible | PR #5, ficha de cliente |
+| Gestión directa de clientes desde vacantes/calendario | No disponible | Disponible | PR #5 y validaciones del panel |
+| Enlace de WhatsApp desde el teléfono del cliente | No disponible | Disponible | PR #3 y PR #4 |
+
+## Lo que todavía no está implementado como autoservicio
+
+- La pantalla **Planes** de GimAPP muestra el plan actual y un correo de contacto.
+- No hay checkout ni activación automática por pago.
+- No hay precios ni periodicidad configurados.
+- No hay vencimiento, renovación, cancelación, reembolso ni período de gracia.
+- No se encontró una matriz central de capacidades que permita agregar nuevas aplicaciones sin modificar su código.
+
+## Criterio para la siguiente etapa
+
+No agregar ni quitar funciones de un plan por iniciativa. Primero se debe confirmar la matriz comercial definitiva. La etapa actual solo permite que un administrador autorizado cambie el valor del plan que GimAPP ya consulta.
