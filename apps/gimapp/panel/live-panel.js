@@ -85,14 +85,16 @@ function heading(title, subtitle, action = '') { return `<div class="page-headin
 function table(rows, headers) { return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(item => `<th>${item}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`; }
 function openModal(title, body, actions = '') { modalContent.innerHTML = `<div class="modal-inner"><div class="modal-head"><h2>${title}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>${body}<div class="modal-actions">${actions}</div></div>`; modal.showModal(); }
 async function load() {
-  const [gym, catalog, requests, clients, cash, polls, planRequest] = await Promise.all([
-    getGymProfile(membership.gymId),
+  const gym = await getGymProfile(membership.gymId);
+  const [catalog, requests, clients, cash, polls, planRequest] = await Promise.all([
     getCatalogConfiguration(membership.gymId),
     getPendingRequests(membership.gymId),
     getClients(membership.gymId),
     getCashEntries(membership.gymId),
     getSchedulePollsWithResults(membership.gymId).catch(() => []),
-    getPlanChangeRequest(membership.gymId, user.uid).catch(() => null),
+    gym.ownerUid === user.uid
+      ? getPlanChangeRequest(membership.gymId, user.uid).catch(() => null)
+      : Promise.resolve(null),
   ]);
   state = { gym, catalog, requests, clients, cash, polls, planRequest };
   document.querySelectorAll('[data-gym-name]').forEach(el => { el.textContent = gym.name; });
