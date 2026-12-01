@@ -34,12 +34,13 @@ La función de listado necesita permiso de consulta y lectura de datos del proye
 - Al aprobar, el servidor registra `grantType: plan_request_approval`, actualiza la suscripción central y sincroniza el plan local.
 - Al rechazar, se conserva el estado y se registra la decisión en `platformPlanAudit`.
 - Mercado Pago queda fuera de esta etapa, tal como se decidió previamente. No se cobra ni se activa por un pago simulado.
+- En esta etapa, la aprobación de TusAPP Admin activa el plan como una autorización administrativa; el sistema no comprueba un pago. El administrador debe aprobar únicamente cuando corresponda (por ejemplo, autorización manual o promoción).
 
 ## Próxima integración de planes
 
 Antes de habilitar autoservicio, debe definirse y verificarse:
 - matriz oficial de funciones FREE / PRO / GOLD;
-- precios, moneda, periodicidad y condiciones de renovación;
+- precios, moneda, periodicidad y condiciones de renovación. La preferencia recuperada es cobrar en pesos argentinos, equivalentes al dólar oficial actualizado; falta definir la fuente exacta de cotización, momento de actualización y reglas de redondeo;
 - identificación segura del propietario del gimnasio entre el Firebase de GimAPP y TusAPP Admin;
 - checkout y webhook de Mercado Pago;
 - vencimiento, cancelación, reembolso, pago rechazado y período de gracia.
