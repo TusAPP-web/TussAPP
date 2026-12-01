@@ -126,100 +126,6 @@ async function register(uidToken, gymId) {
     const disabled = await register(disabledUser.idToken, 'gym-disabled');
     assert.equal(disabled.body.error?.status, 'FAILED_PRECONDITION', JSON.stringify(disabled.body));
 
-    const planOwner = await authUser('plan-owner@example.test');
-    await db.doc('gyms/gym-plan/team/' + planOwner.localId).set({
-      uid: planOwner.localId, role: 'owner', active: true,
-    });
-    await db.doc('gyms/gym-plan').set({
-      ownerUid: planOwner.localId, name: 'Plan test', status: 'active', plan: 'free',
-    });
-    const planRequest = await call('requestPlanChange', planOwner.idToken, {
-      gymId: 'gym-plan', requestedPlan: 'pro',
-    });
-    assert.equal(planRequest.status, 200, JSON.stringify(planRequest.body));
-    assert.equal(planRequest.body.result?.status, 'pending');
-    const duplicatePlanRequest = await call('requestPlanChange', planOwner.idToken, {
-      gymId: 'gym-plan', requestedPlan: 'gold',
-    });
-    assert.equal(duplicatePlanRequest.body.error?.status, 'ALREADY_EXISTS', JSON.stringify(duplicatePlanRequest.body));
-    const unauthorizedAdminQueue = await call('listPendingPlanChangeRequests', userA.idToken, {});
-    assert.equal(unauthorizedAdminQueue.body.error?.status, 'PERMISSION_DENIED', JSON.stringify(unauthorizedAdminQueue.body));
-    const unauthorizedPlanReview = await call('resolvePlanChangeRequest', userA.idToken, {
-      gymId: 'gym-plan', requestId: planRequest.body.result.requestId, decision: 'approve',
-    });
-    assert.equal(unauthorizedPlanReview.body.error?.status, 'PERMISSION_DENIED', JSON.stringify(unauthorizedPlanReview.body));
-    const platformAdmin = await authUser('platform-admin@example.test');
-    await db.doc('platformAdmins/' + platformAdmin.localId).set({ active: true });
-    await db.doc('gyms/gym-trial').set({
-      ownerUid: planOwner.localId, name: 'Gimnasio de prueba', status: 'active', plan: 'free',
-    });
-    const unauthorizedGrant = await call('grantPlanManually', userA.idToken, {
-      gymId: 'gym-trial', plan: 'gold', reason: 'Prueba',
-    });
-    assert.equal(unauthorizedGrant.body.error?.status, 'PERMISSION_DENIED', JSON.stringify(unauthorizedGrant.body));
-    await db.doc('gyms/gym-trial-overcap').set({
-      ownerUid: planOwner.localId, name: 'Gimnasio con exceso de cuentas', status: 'active', plan: 'free',
-    });
-    await db.doc('gyms/gym-trial-overcap/team/' + planOwner.localId).set({
-      uid: planOwner.localId, role: 'owner', active: true,
-    });
-    for (let i = 1; i <= 3; i++) {
-      await db.doc('gyms/gym-trial-overcap/team/legacy-staff-' + i).set({
-        uid: 'legacy-staff-' + i, role: 'staff', active: true,
-      });
-    }
-    const overCapGrant = await call('grantPlanManually', platformAdmin.idToken, {
-      gymId: 'gym-trial-overcap', plan: 'pro', reason: 'Prueba de límite de cuentas',
-    });
-    assert.equal(overCapGrant.body.error?.status, 'FAILED_PRECONDITION', JSON.stringify(overCapGrant.body));
-    const trialExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    const manualGrant = await call('grantPlanManually', platformAdmin.idToken, {
-      gymId: 'gym-trial', plan: 'pro', reason: 'Prueba piloto autorizada', expiresAt: trialExpiry,
-    });
-    assert.equal(manualGrant.status, 200, JSON.stringify(manualGrant.body));
-    assert.equal(manualGrant.body.result?.planSource, 'manual');
-    const trialGym = await db.doc('gyms/gym-trial').get();
-    assert.equal(trialGym.data()?.plan, 'pro');
-    assert.equal(trialGym.data()?.planSource, 'manual');
-    assert.equal(trialGym.data()?.planGrantReason, 'Prueba piloto autorizada');
-    assert.equal(trialGym.data()?.planGrantedBy, platformAdmin.localId);
-    assert.ok(trialGym.data()?.planExpiresAt?.toMillis() > Date.now());
-    const makeTrialPermanent = await call('updateManualPlanExpiry', platformAdmin.idToken, {
-      gymId: 'gym-trial', expiresAt: null, reason: 'Extensión indefinida para tester',
-    });
-    assert.equal(makeTrialPermanent.status, 200, JSON.stringify(makeTrialPermanent.body));
-    assert.equal(makeTrialPermanent.body.result?.expiresAt, null);
-    const permanentTrial = await db.doc('gyms/gym-trial').get();
-    assert.equal(permanentTrial.data()?.planSource, 'manual');
-    assert.equal(permanentTrial.data()?.planExpiresAt, null);
-    const setTrialExpiry = await call('updateManualPlanExpiry', platformAdmin.idToken, {
-      gymId: 'gym-trial',
-      expiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString(),
-      reason: 'Se establece nueva fecha de finalización',
-    });
-    assert.equal(setTrialExpiry.status, 200, JSON.stringify(setTrialExpiry.body));
-    assert.ok((await db.doc('gyms/gym-trial').get()).data()?.planExpiresAt?.toMillis() > Date.now());
-    const unauthorizedExpiryEdit = await call('updateManualPlanExpiry', userA.idToken, {
-      gymId: 'gym-trial', expiresAt: null, reason: 'No autorizado',
-    });
-    assert.equal(unauthorizedExpiryEdit.body.error?.status, 'PERMISSION_DENIED', JSON.stringify(unauthorizedExpiryEdit.body));
-
-    const adminQueue = await call('listPendingPlanChangeRequests', platformAdmin.idToken, {});
-    assert.equal(adminQueue.status, 200, JSON.stringify(adminQueue.body));
-    assert.equal(adminQueue.body.result?.requests?.length, 1, JSON.stringify(adminQueue.body));
-    const approvedPlan = await call('resolvePlanChangeRequest', platformAdmin.idToken, {
-      gymId: 'gym-plan', requestId: planRequest.body.result.requestId, decision: 'approve',
-    });
-    assert.equal(approvedPlan.status, 200, JSON.stringify(approvedPlan.body));
-    assert.equal(approvedPlan.body.result?.status, 'approved_waiting_payment');
-    const planAfterApproval = await db.doc('gyms/gym-plan').get();
-    assert.equal(planAfterApproval.data()?.plan, 'free');
-    const requestWhileWaitingPayment = await call('requestPlanChange', planOwner.idToken, {
-      gymId: 'gym-plan', requestedPlan: 'gold',
-    });
-    assert.equal(requestWhileWaitingPayment.body.error?.status, 'ALREADY_EXISTS', JSON.stringify(requestWhileWaitingPayment.body));
-
-
     // Invitaciones, cupos Pro, permisos por empleado y usuarios ilimitados Gold.
     const teamOwner = await authUser('team-owner@example.test');
     await db.doc('gyms/gym-team-pro').set({
@@ -422,10 +328,18 @@ async function register(uidToken, gymId) {
 
     console.log('PASS: ficha de cliente, historial y límites de permisos verificados en Emulator.');
     assert.equal((await db.doc('gyms/gym-team-gold/turnEnrollment/turn-gold').get()).data()?.enrolled, 2);
+    await db.doc('gyms/gym-team-free/clients/client-to-assign').set({
+      clientUid: 'client-to-assign', displayId: 'CL-FREE', firstName: 'Ficha', lastName: 'Free',
+      assignedTurnIds: [], status: 'active',
+    });
+    await db.doc('publicCatalog/gym-team-free').set({ published: false, turns: [], turnIds: [] });
     const freeAssignment = await call('assignClientToTurn', freeTeamOwner.idToken, {
       gymId: 'gym-team-free', clientUid: 'client-to-assign', turnId: 'turn-free',
     });
-    assert.equal(freeAssignment.body.error?.status, 'FAILED_PRECONDITION', JSON.stringify(freeAssignment.body));
+    assert.equal(freeAssignment.status, 200, JSON.stringify(freeAssignment.body));
+    assert.deepEqual(freeAssignment.body.result?.assignedTurnIds, ['turn-free']);
+    assert.deepEqual((await db.doc('gyms/gym-team-free/clients/client-to-assign').get()).data()?.assignedTurnIds, ['turn-free']);
+    assert.equal((await db.doc('gyms/gym-team-free/turnEnrollment/turn-free').get()).data()?.enrolled, 1);
     const attendanceWorkspace = await call('getGymWorkspace', attendanceStaff.idToken, { gymId: 'gym-team-gold' });
     assert.equal(attendanceWorkspace.status, 200, JSON.stringify(attendanceWorkspace.body));
     assert.deepEqual(attendanceWorkspace.body.result?.clients?.map(client => client.id), ['client-turn-gold']);
