@@ -1,5 +1,5 @@
 {
-  "name": "gimapp-plan-request-rules-tests",
+  "name": "gimapp-admin-plan-rules-tests",
   "private": true,
   "type": "module",
   "scripts": {
