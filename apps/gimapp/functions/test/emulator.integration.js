@@ -202,7 +202,7 @@ async function register(uidToken, gymId) {
     await db.doc('gyms/gym-team-free').set({
       ownerUid: freeTeamOwner.localId, name: 'Gimnasio Free Equipo',
       status: 'active', plan: 'free',
-      scheduleTurns: [{ id: 'turn-free', day: 'Viernes', start: '10:00', end: '11:00', discipline: 'Movilidad' }],
+      scheduleTurns: [{ id: 'turn-free', day: 'Viernes', start: '10:00', end: '11:00', discipline: 'Movilidad', capacity: 1 }],
     });
     await db.doc('gyms/gym-team-free/team/' + freeTeamOwner.localId).set({
       uid: freeTeamOwner.localId, role: 'owner', active: true,
