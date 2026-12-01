@@ -1,14 +1,15 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-admin-plan-only';
+import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getClientAttendance, getClientAssignmentHistory, getGymWorkspace, getClientProfile, getPendingRequests, listTeam, rejectRequest, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-team-plan-capacity-1';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#main-nav');
 const modal = document.querySelector('#modal');
 const modalContent = document.querySelector('#modal-content');
-const { user, membership } = window.GIMAPP_SESSION;
+const { user } = window.GIMAPP_SESSION;
+let membership = window.GIMAPP_SESSION.membership;
 const weekDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-let page = 'inicio', month = new Date(), selectedDate = new Date(), expandedTurnId = null, state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [] };
+let page = 'inicio', month = new Date(), selectedDate = new Date(), expandedTurnId = null, selectedClientUid = null, state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [], team: { members: [], invitations: [], plan: 'free' }, clientProfile: null };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -17,6 +18,44 @@ const person = name => `<span class="person"><span class="avatar">${esc(initials
 function isActiveClient(client) {
   const status = String(client?.status ?? '').trim().toLocaleLowerCase('es-AR');
   return !status || ['active', 'activo', 'enabled', 'habilitado'].includes(status);
+}
+const teamPermissionLabels = [
+  ['viewSchedule', 'Ver horarios'],
+  ['viewClients', 'Consultar clientes'],
+  ['viewRequests', 'Ver solicitudes'],
+  ['approveRequests', 'Aprobar solicitudes'],
+  ['takeAttendance', 'Registrar asistencia'],
+  ['manageSchedule', 'Modificar horarios'],
+  ['manageClients', 'Administrar clientes'],
+  ['manageCash', 'Usar Caja'],
+  ['manageCatalog', 'Administrar catálogo'],
+];
+const goldOnlyPermissions = new Set(['approveRequests', 'manageSchedule', 'manageClients', 'manageCatalog']);
+function effectivePlan(gym) {
+  const expiry = gym?.planExpiresAt?.toDate ? gym.planExpiresAt.toDate().getTime()
+    : gym?.planExpiresAt ? new Date(gym.planExpiresAt).getTime() : null;
+  if (['pro', 'gold'].includes(gym?.plan) && expiry !== null && expiry <= Date.now()) return 'free';
+  return String(gym?.plan || 'free').toLowerCase();
+}
+function hasPaidPlan(gym) { return ['pro', 'gold'].includes(effectivePlan(gym)); }
+function can(permission) {
+  if (membership.role === 'owner') return true;
+  if (membership.permissions && typeof membership.permissions === 'object') {
+    if (goldOnlyPermissions.has(permission) && effectivePlan(state.gym) !== 'gold') return false;
+    return membership.permissions[permission] === true;
+  }
+  if (membership.role === 'complete') return true;
+  if (membership.role === 'intermediate') return ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance'].includes(permission);
+  if (membership.role === 'basic') return permission === 'viewSchedule';
+  return false;
+}
+function canManageGym() { return can('manageSchedule') && can('manageCatalog'); }
+function canManageAttendance() { return can('viewClients') || can('viewRequests') || can('takeAttendance'); }
+function visibleTurns() {
+  const turns = state.catalog.turns || [];
+  if (membership.role === 'owner' || (!membership.permissions && ['complete', 'intermediate'].includes(membership.role))) return turns;
+  const assigned = Array.isArray(membership.assignedTurnIds) ? membership.assignedTurnIds : [];
+  return turns.filter(turn => assigned.includes(turn.id));
 }
 function whatsappEnabled() {
   const plans = [state.gym?.plan, state.gym?.planId, state.gym?.subscriptionPlan, membership?.plan, membership?.planId, membership?.subscriptionPlan];
@@ -89,17 +128,36 @@ function heading(title, subtitle, action = '') { return `<div class="page-headin
 function table(rows, headers) { return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(item => `<th>${item}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`; }
 function openModal(title, body, actions = '') { modalContent.innerHTML = `<div class="modal-inner"><div class="modal-head"><h2>${title}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>${body}<div class="modal-actions">${actions}</div></div>`; modal.showModal(); }
 async function load() {
-  const gym = await getGymProfile(membership.gymId);
-  const [catalog, requests, clients, cash, polls] = await Promise.all([
-    getCatalogConfiguration(membership.gymId),
-    getPendingRequests(membership.gymId),
-    getClients(membership.gymId),
-    getCashEntries(membership.gymId),
-    getSchedulePollsWithResults(membership.gymId).catch(() => []),
+  const workspace = await getGymWorkspace(membership.gymId);
+  membership = workspace.membership || membership;
+  const gym = workspace.gym;
+  const catalog = workspace.catalog;
+  state.gym = gym;
+  state.catalog = catalog;
+  const [requests, cash, team, polls] = await Promise.all([
+    (can('viewRequests') || can('approveRequests')) ? getPendingRequests(membership.gymId) : Promise.resolve([]),
+    can('manageCash') && hasPaidPlan(gym) ? getCashEntries(membership.gymId) : Promise.resolve([]),
+    membership.role === 'owner' ? listTeam(membership.gymId) : Promise.resolve({ members: [], invitations: [], plan: effectivePlan(gym) }),
+    can('viewSchedule') ? getSchedulePollsWithResults(membership.gymId).catch(() => []) : Promise.resolve([]),
   ]);
-  state = { gym, catalog, requests, clients, cash, polls };
+  const clients = Array.isArray(workspace.clients) ? workspace.clients : [];
+  state = { ...state, gym, catalog, requests, clients, cash, polls, team };
   document.querySelectorAll('[data-gym-name]').forEach(el => { el.textContent = gym.name; });
-  document.querySelectorAll('[data-plan-name]').forEach(el => { el.textContent = gym.plan === 'free' ? 'Gratis' : gym.plan; });
+  document.querySelectorAll('[data-plan-name]').forEach(el => { el.textContent = effectivePlan(gym) === 'free' ? 'Gratis' : effectivePlan(gym).toUpperCase(); });
+  const navRules = {
+    solicitudes: can('viewRequests') || can('approveRequests'),
+    clientes: can('viewClients') || can('manageClients') || can('takeAttendance'),
+    equipo: membership.role === 'owner',
+    caja: can('manageCash'),
+    planes: membership.role === 'owner',
+    configuracion: canManageGym(),
+  };
+  Object.entries(navRules).forEach(([key, visible]) => {
+    const item = nav.querySelector('[data-page="' + key + '"]');
+    if (item) item.hidden = !visible;
+  });
+  const cashNav = nav.querySelector('[data-page="caja"]');
+  if (cashNav) cashNav.classList.toggle('locked', canManageGym() && !hasPaidPlan(gym));
   const badge = document.querySelector('#request-badge');
   if (badge) { badge.hidden = requests.length === 0; badge.textContent = requests.length || ''; }
 }
@@ -319,6 +377,69 @@ function settingsPage() {
       ${(state.polls || []).map(poll => `<article class="poll-result"><h3>${esc(poll.title)}</h3><p class="small muted">${poll.status === 'open' && poll.closesAt?.toDate?.().getTime() > Date.now() ? 'Abierta' : 'Cerrada'} · ${poll.voteCount || 0} votos</p><ul>${(poll.options || []).map(option => `<li>${esc(option)} — <b>${poll.counts?.[option] || 0}</b></li>`).join('')}</ul>${poll.status === 'open' ? `<button class="button small" data-action="close-schedule-poll" data-id="${esc(poll.id)}">Cerrar encuesta</button>` : ''}</article>`).join('') || '<p class="small muted">Todavía no hay encuestas.</p>'}
     </section>`;
 }
+function teamPage() {
+  if (membership.role !== 'owner') return `${heading('Equipo', 'Solo el dueño puede administrar el equipo.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+  const plan = effectivePlan(state.gym);
+  const members = state.team.members || [];
+  const invitations = state.team.invitations || [];
+  const accountCount = members.filter(member => member.active).length + invitations.length;
+  const atProLimit = plan === 'pro' && accountCount >= 3;
+  if (!['pro', 'gold'].includes(plan)) {
+    const linkedMembers = members.filter(member => member.role !== 'owner' && member.active).map(member =>
+      `<div class="team-invitation-row"><div><b>${esc(member.name || 'Empleado')}</b><p class="small muted">${esc(member.email || '')} · Acceso bloqueado por plan</p></div><button class="button small danger" data-action="deactivate-team-member" data-uid="${esc(member.uid)}">Desactivar cuenta</button></div>`).join('');
+    const pendingInvites = invitations.map(invite =>
+      `<div class="team-invitation-row"><div><b>${esc(invite.email)}</b><p class="small muted">Invitación pendiente</p></div><button class="button small danger" data-action="revoke-team-invitation" data-id="${esc(invite.id)}">Revocar</button></div>`).join('');
+    return `${heading('Equipo', 'Sumá profesionales y organizá sus horarios y permisos.')}
+      <section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">El plan Gratis incluye una sola cuenta: la del dueño. Pro permite hasta 3 cuentas en total; Gold permite usuarios internos ilimitados y permisos avanzados.</p><button class="button primary" data-page="planes">Conocer planes</button></section>
+      <section class="card"><h2>Cuentas vinculadas</h2><p class="small muted">Los empleados no pueden ingresar mientras el gimnasio esté en Gratis. Podés desactivar las cuentas sobrantes; sus datos y registros históricos se conservan.</p>${linkedMembers || '<p class="small muted">No hay empleados activos.</p>'}${pendingInvites}</section>`;
+  }
+  const permissionInputs = (selected = {}, prefix = 'new') => teamPermissionLabels.map(([key, label]) => {
+    const disabled = plan !== 'gold' && goldOnlyPermissions.has(key);
+    return `<label class="team-check ${disabled ? 'disabled' : ''}"><input type="checkbox" ${selected[key] === true && !disabled ? 'checked' : ''} data-permission="${key}" ${prefix === 'new' ? 'data-new-permission' : ''} ${disabled ? 'disabled' : ''}><span>${label}${disabled ? ' · Gold' : ''}</span></label>`;
+  }).join('');
+  const turnInputs = (selected = [], prefix = 'new') => (state.catalog.turns || []).map(turn =>
+    `<label class="team-check"><input type="checkbox" value="${esc(turn.id)}" ${selected.includes(turn.id) ? 'checked' : ''} data-turn="${esc(turn.id)}" ${prefix === 'new' ? 'data-new-turn' : ''}><span>${esc(turn.day)} · ${esc(turn.start)} · ${esc(turn.discipline)}</span></label>`
+  ).join('') || '<p class="small muted">Primero configurá horarios para poder asignarlos.</p>';
+  const legacyPermissions = member => {
+    if (member.permissions && Object.keys(member.permissions).length) return member.permissions;
+    const defaults = member.role === 'complete' ? teamPermissionLabels.map(([key]) => key)
+      : member.role === 'intermediate' ? ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance']
+      : member.role === 'basic' ? ['viewSchedule'] : [];
+    return Object.fromEntries(defaults.map(key => [key, true]));
+  };
+  const memberCards = members.filter(member => member.role !== 'owner' && member.active).map(member => `
+    <article class="team-member card" data-team-member data-uid="${esc(member.uid)}">
+      <div class="card-head"><div><h3>${esc(member.name || 'Empleado')}</h3><p class="small muted">${esc(member.email || '')}</p></div><span class="status">${member.active ? 'Activo' : 'Inactivo'}</span></div>
+      <div class="section-label">Permisos individuales</div><div class="team-check-grid">${permissionInputs(legacyPermissions(member), 'member')}</div>
+      <div class="section-label">Horarios asignados</div><div class="team-check-grid">${turnInputs(member.assignedTurnIds || [], 'member')}</div>
+      <div class="team-actions"><button class="button primary small" data-action="save-team-member" data-uid="${esc(member.uid)}">Guardar cambios</button><button class="button danger small" data-action="deactivate-team-member" data-uid="${esc(member.uid)}">Desactivar acceso</button></div>
+    </article>`).join('');
+  const invitationRows = invitations.map(invite => `
+    <div class="team-invitation-row"><div><b>${esc(invite.email)}</b><p class="small muted">Vence: ${new Date(invite.expiresAt).toLocaleDateString('es-AR')}</p></div><button class="button small danger" data-action="revoke-team-invitation" data-id="${esc(invite.id)}">Revocar</button></div>`).join('');
+  return `${heading('Equipo', 'Invitá empleados, asignales horarios y definí qué pueden hacer.')}
+    <section class="card">
+      <div class="card-head"><h2>Uso de cuentas</h2><span class="status">${plan.toUpperCase()}</span></div>
+      <p class="muted">${plan === 'pro' ? accountCount + ' de 3 cuentas ocupadas. El límite incluye al dueño y las invitaciones pendientes.' : accountCount + ' cuentas ocupadas. Gold no tiene límite de usuarios internos.'}</p>
+    </section>
+    <section class="card team-invite-card">
+      <div class="card-head"><h2>Invitar a un empleado</h2></div>
+      <label class="field">Nombre del empleado<input id="team-invite-name" maxlength="120" required placeholder="Nombre y apellido"></label>
+      <label class="field">Correo electrónico<input id="team-invite-email" type="email" maxlength="254" required placeholder="empleado@correo.com"></label>
+      <div class="section-label">Permisos que tendrá</div><div class="team-check-grid" data-team-new-permissions>${permissionInputs({}, 'new')}</div>
+      <div class="section-label">Horarios que tendrá asignados</div><div class="team-check-grid" data-team-new-turns>${turnInputs([], 'new')}</div>
+      <p class="small muted">La invitación vence en 7 días. El empleado debe ingresar con el correo indicado y verificarlo. Después podés copiarle el enlace para que complete el alta.</p>
+      ${atProLimit ? '<p class="small muted">Llegaste al límite de 3 cuentas del plan Pro. Para sumar otra persona, desactivá una cuenta o pasá a Gold.</p>' : ''}<button class="button primary" data-action="create-team-invitation" ${atProLimit ? 'disabled' : ''}>Crear invitación</button>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Invitaciones pendientes</h2><span class="status">${invitations.length}</span></div>
+      ${invitationRows || '<p class="small muted">No hay invitaciones pendientes.</p>'}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Empleados</h2><span class="status">${members.filter(member => member.active && member.role !== 'owner').length} activos</span></div>
+      ${memberCards || '<p class="small muted">Todavía no hay empleados incorporados.</p>'}
+    </section>`;
+}
+
 function plansPage() {
   const plan = String(state.gym?.plan || 'free').trim().toLowerCase();
   return `${heading('Planes de GimAPP', 'La asignación y modificación de planes se administra desde TusAPP Admin.')}
@@ -329,7 +450,15 @@ function plansPage() {
       <p class="muted">Para consultas: <a href="mailto:tusappasistente@gmail.com">tusappasistente@gmail.com</a>.</p>
     </section>`;
 }
-function view() { return ({ inicio: home, solicitudes: requestsPage, clientes: clientsPage, fecha: datePage, caja: cashPage, configuracion: settingsPage, planes: plansPage }[page] || home)(); }
+function view() {
+  if (page === 'solicitudes' && !(can('viewRequests') || can('approveRequests'))) page = 'inicio';
+  if (page === 'clientes' && !(can('viewClients') || can('manageClients') || can('takeAttendance'))) page = 'inicio';
+  if (page === 'fecha' && !(can('viewSchedule') || can('takeAttendance'))) page = 'inicio';
+  if (page === 'caja' && !can('manageCash')) page = 'inicio';
+  if (page === 'configuracion' && !canManageGym()) page = 'inicio';
+  if (['planes', 'equipo'].includes(page) && membership.role !== 'owner') page = 'inicio';
+  return ({ inicio: home, solicitudes: requestsPage, clientes: clientsPage, fecha: datePage, caja: cashPage, configuracion: settingsPage, equipo: teamPage, planes: plansPage }[page] || home)();
+}
 async function render() { app.innerHTML = '<div class="empty"><strong>Cargando…</strong></div>'; try { await load(); nav.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page)); document.querySelector('.page-content')?.classList.toggle('home-page-content', page === 'inicio'); app.innerHTML = view(); bindCalendarSettings(app, membership.gymId, user.uid, render, toast); } catch (error) { app.innerHTML = `<div class="empty"><strong>No se pudieron cargar los datos</strong>${esc(error.message)}</div>`; } }
 
 nav.addEventListener('click', event => { const item = event.target.closest('[data-page]'); if (item) { page = item.dataset.page; render(); } });
