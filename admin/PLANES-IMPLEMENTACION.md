@@ -24,7 +24,7 @@
 9. Al cambiar un gimnasio de GOLD/FREE a PRO, la función valida que no haya más de 3 cuentas activas o invitaciones vigentes (incluido el dueño). Si supera el límite, rechaza el cambio y no desactiva ni borra cuentas; primero hay que resolverlo desde la gestión del equipo.
 10. Probar primero con el gimnasio de prueba y confirmar el cambio de plan, la restricción de acceso a la función y el registro de auditoría.
 
-**Alcance de IAM en Punto Electro:** los permisos de Firestore IAM se aplican al proyecto/base de datos, no a una colección específica. El rol de TusAPP Admin en Punto Electro permitirá a la cuenta dedicada leer y crear/actualizar entidades en esa base, aunque el código solo usa `platformAdmins`, `platformSubscriptions` y `platformPlanAudit`. Si ese proyecto conserva datos privados o de otra aplicación que no querés que TusAPP Admin pueda leer/modificar, no otorgues el rol allí: primero hay que separar TusAPP Admin en un proyecto Firebase propio. En GimAPP el rol también es de alcance de proyecto, pero se limita a lectura/listado y actualización de entidades; no permite crear ni borrar.
+**Alcance de IAM:** el usuario confirmó que el proyecto Firebase `punto-electro-f3b73` queda dedicado íntegramente a TusAPP; no hay datos de Punto Electro que deban conservarse ni aislarse. Por eso podemos mantenerlo como proyecto de TusAPP Admin sin migrar ni crear otro Firebase. Firestore IAM se aplica al proyecto/base de datos, no a una colección específica. La cuenta dedicada de TusAPP Admin tendrá acceso a las entidades del proyecto TusAPP según el rol personalizado; en GimAPP el rol separado se limita a lectura/listado y actualización de entidades, sin crear ni borrar.
 
 ## Límite de esta etapa
 
