@@ -69,4 +69,4 @@ Para administrar planes en los Firebase de otras aplicaciones se necesitará un 
 
 La consola incluye una acción administrativa para asignar FREE, PRO o GOLD a un gimnasio de GimAPP. Antes de usarla, seguí todos los requisitos y el procedimiento de despliegue de [`PLANES-IMPLEMENTACION.md`](./PLANES-IMPLEMENTACION.md).
 
-La función se ejecuta en el proyecto Firebase Punto Electro y actualiza GimAPP mediante una cuenta de servicio autorizada. No se debe conceder acceso de escritura al navegador ni desplegar las reglas de GimAPP sobre Punto Electro.
+La función se ejecuta en el proyecto Firebase Punto Electro y actualiza GimAPP mediante una cuenta de servicio autorizada. Antes de conceder IAM, leé la nota sobre permisos personalizados en `PLANES-IMPLEMENTACION.md`; no otorgues permisos de escritura al navegador ni despliegues las reglas de GimAPP sobre Punto Electro.
