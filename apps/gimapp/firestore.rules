@@ -173,7 +173,8 @@ service cloud.firestore {
             'requestedBy', 'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt'
           ])
           && request.resource.data.keys().hasOnly([
-            'requestedBy', 'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt'
+            'requestedBy', 'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt',
+            'rejectionReason', 'reviewedBy', 'reviewedAt', 'reviewStartedAt', 'reviewErrorCode', 'approvedPlan'
           ])
           && request.resource.data.currentPlan == get(/databases/$(database)/documents/gyms/$(gymId)).data.plan
           && request.resource.data.status == 'pending'
@@ -190,13 +191,16 @@ service cloud.firestore {
           && ((requestId == request.auth.uid && resource.data.requestedBy == request.auth.uid)
             || administrator(gymId));
         allow list: if administrator(gymId);
-        allow create: if validPlanChangeRequest(requestId);
+        allow create: if validPlanChangeRequest(requestId)
+          && request.resource.data.keys().hasOnly([
+            'requestedBy', 'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt'
+          ]);
         allow update: if signedIn()
           && requestId == request.auth.uid
           && resource.data.requestedBy == request.auth.uid
           && resource.data.status in ['approved', 'rejected']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt'
+            'currentPlan', 'requestedPlan', 'status', 'createdAt', 'updatedAt', 'rejectionReason'
           ])
           && validPlanChangeRequest(requestId);
         allow delete: if false;
