@@ -23,7 +23,7 @@ El proyecto queda dedicado a TusAPP. Antes de deshabilitar cualquier método de 
 
 ## 2. Firestore: reglas preparadas
 
-Las reglas actuales de TusAPP que compartió el usuario permiten leer y escribir todos los documentos a cualquier usuario autenticado. La regla general debe excluir `platformAdmins/**`; de lo contrario, una regla específica que deniegue operaciones no las bloquea, porque Firestore combina los permisos coincidentes con OR.
+Las reglas actuales de TusAPP que compartió el usuario permiten leer y escribir todos los documentos a cualquier usuario autenticado. La regla general debe excluir la colección `platformAdmins`; de lo contrario, una regla específica que deniegue operaciones no las bloquea, porque Firestore combina los permisos coincidentes con OR.
 
 Se agregó el archivo completo `admin/firestore.rules`. Mantiene el acceso autenticado actual a los demás documentos y protege `platformAdmins/{uid}`:
 - el administrador solo puede leer su propio documento habilitado;
