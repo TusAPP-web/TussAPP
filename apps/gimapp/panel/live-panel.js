@@ -1,19 +1,61 @@
 // GimAPP · versión 0.1 · 3 de noviembre de 2026.
-import { approveRequest, addCashEntry, getCatalogConfiguration, getCashEntries, getClients, getClientAttendance, getClientAssignmentHistory, assignClientToTurn, changeClientTurn, removeClientFromTurn, getGymProfile, getPendingRequests, rejectRequest, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261130-ficha-1';
+import { approveRequest, addCashEntry, assignClientToTurn, createTeamInvitation, deactivateTeamMember, getCashEntries, getClientProfile, getGymWorkspace, getPendingRequests, listTeam, rejectRequest, revokeTeamInvitation, saveAttendance, saveGymSchedule, savePublicCatalog, updateGymProfile, updateTeamMember, createSchedulePoll, getSchedulePollsWithResults, closeSchedulePoll } from './data.js?v=20261201-team-plan-capacity-1';
 import { calendarViewHtml, bindCalendarSettings, calendarShowsOnlyScheduledDays } from './modulos/vista-calendario.js';
 
 const app = document.querySelector('#app');
 const nav = document.querySelector('#main-nav');
 const modal = document.querySelector('#modal');
 const modalContent = document.querySelector('#modal-content');
-const { user, membership } = window.GIMAPP_SESSION;
+const { user } = window.GIMAPP_SESSION;
+let membership = window.GIMAPP_SESSION.membership;
 const weekDays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-let page = 'inicio', month = new Date(), selectedDate = new Date(), expandedTurnId = null, state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [] };
+let page = 'inicio', month = new Date(), selectedDate = new Date(), expandedTurnId = null, selectedClientUid = null, state = { gym: null, catalog: { turns: [] }, requests: [], clients: [], cash: [], polls: [], team: { members: [], invitations: [], plan: 'free' }, clientProfile: null };
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const money = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
 const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const initials = name => name.split(' ').filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase();
 const person = name => `<span class="person"><span class="avatar">${esc(initials(name))}</span>${esc(name)}</span>`;
+function isActiveClient(client) {
+  const status = String(client?.status ?? '').trim().toLocaleLowerCase('es-AR');
+  return !status || ['active', 'activo', 'enabled', 'habilitado'].includes(status);
+}
+const teamPermissionLabels = [
+  ['viewSchedule', 'Ver horarios'],
+  ['viewClients', 'Consultar clientes'],
+  ['viewRequests', 'Ver solicitudes'],
+  ['approveRequests', 'Aprobar solicitudes'],
+  ['takeAttendance', 'Registrar asistencia'],
+  ['manageSchedule', 'Modificar horarios'],
+  ['manageClients', 'Administrar clientes'],
+  ['manageCash', 'Usar Caja'],
+  ['manageCatalog', 'Administrar catálogo'],
+];
+const goldOnlyPermissions = new Set(['approveRequests', 'manageSchedule', 'manageClients', 'manageCatalog']);
+function effectivePlan(gym) {
+  const expiry = gym?.planExpiresAt?.toDate ? gym.planExpiresAt.toDate().getTime()
+    : gym?.planExpiresAt ? new Date(gym.planExpiresAt).getTime() : null;
+  if (['pro', 'gold'].includes(gym?.plan) && expiry !== null && expiry <= Date.now()) return 'free';
+  return String(gym?.plan || 'free').toLowerCase();
+}
+function hasPaidPlan(gym) { return ['pro', 'gold'].includes(effectivePlan(gym)); }
+function can(permission) {
+  if (membership.role === 'owner') return true;
+  if (membership.permissions && typeof membership.permissions === 'object') {
+    if (goldOnlyPermissions.has(permission) && effectivePlan(state.gym) !== 'gold') return false;
+    return membership.permissions[permission] === true;
+  }
+  if (membership.role === 'complete') return true;
+  if (membership.role === 'intermediate') return ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance'].includes(permission);
+  if (membership.role === 'basic') return permission === 'viewSchedule';
+  return false;
+}
+function canManageGym() { return can('manageSchedule') && can('manageCatalog'); }
+function visibleTurns() {
+  const turns = state.catalog.turns || [];
+  if (membership.role === 'owner' || (!membership.permissions && ['complete', 'intermediate'].includes(membership.role))) return turns;
+  const assigned = Array.isArray(membership.assignedTurnIds) ? membership.assignedTurnIds : [];
+  return turns.filter(turn => assigned.includes(turn.id));
+}
 function whatsappEnabled() {
   const plans = [state.gym?.plan, state.gym?.planId, state.gym?.subscriptionPlan, membership?.plan, membership?.planId, membership?.subscriptionPlan];
   return plans.some(value => {
@@ -22,9 +64,7 @@ function whatsappEnabled() {
   });
 }
 function clientTurnManagementEnabled() {
-  // The gym document is the canonical plan source for this membership.
-  const plan = String(state.gym?.plan || '').trim().toLowerCase();
-  return plan === 'pro' || plan === 'gold';
+  return can('manageClients');
 }
 function whatsappUrl(phone) {
   let digits = String(phone || "").replace(/\D/g, "");
@@ -85,23 +125,49 @@ function heading(title, subtitle, action = '') { return `<div class="page-headin
 function table(rows, headers) { return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(item => `<th>${item}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`; }
 function openModal(title, body, actions = '') { modalContent.innerHTML = `<div class="modal-inner"><div class="modal-head"><h2>${title}</h2><button class="close" data-close aria-label="Cerrar">×</button></div>${body}<div class="modal-actions">${actions}</div></div>`; modal.showModal(); }
 async function load() {
-  const [gym, catalog, requests, clients, cash, polls] = await Promise.all([getGymProfile(membership.gymId), getCatalogConfiguration(membership.gymId), getPendingRequests(membership.gymId), getClients(membership.gymId), getCashEntries(membership.gymId), getSchedulePollsWithResults(membership.gymId).catch(() => [])]);
-  state = { gym, catalog, requests, clients, cash, polls };
+  const workspace = await getGymWorkspace(membership.gymId);
+  membership = workspace.membership || membership;
+  const gym = workspace.gym;
+  const catalog = workspace.catalog;
+  state.gym = gym;
+  state.catalog = catalog;
+  const [requests, cash, team, polls] = await Promise.all([
+    (can('viewRequests') || can('approveRequests')) ? getPendingRequests(membership.gymId) : Promise.resolve([]),
+    can('manageCash') && hasPaidPlan(gym) ? getCashEntries(membership.gymId) : Promise.resolve([]),
+    membership.role === 'owner' ? listTeam(membership.gymId) : Promise.resolve({ members: [], invitations: [], plan: effectivePlan(gym) }),
+    can('viewSchedule') ? getSchedulePollsWithResults(membership.gymId).catch(() => []) : Promise.resolve([]),
+  ]);
+  const clients = Array.isArray(workspace.clients) ? workspace.clients : [];
+  state = { ...state, gym, catalog, requests, clients, cash, polls, team };
   document.querySelectorAll('[data-gym-name]').forEach(el => { el.textContent = gym.name; });
-  document.querySelectorAll('[data-plan-name]').forEach(el => { el.textContent = gym.plan === 'free' ? 'Gratis' : gym.plan; });
+  document.querySelectorAll('[data-plan-name]').forEach(el => { el.textContent = effectivePlan(gym) === 'free' ? 'Gratis' : effectivePlan(gym).toUpperCase(); });
+  const navRules = {
+    solicitudes: can('viewRequests') || can('approveRequests'),
+    clientes: can('viewClients') || can('manageClients') || can('takeAttendance'),
+    equipo: membership.role === 'owner',
+    caja: can('manageCash'),
+    planes: membership.role === 'owner',
+    configuracion: canManageGym(),
+  };
+  Object.entries(navRules).forEach(([key, visible]) => {
+    const item = nav.querySelector('[data-page="' + key + '"]');
+    if (item) item.hidden = !visible;
+  });
+  const cashNav = nav.querySelector('[data-page="caja"]');
+  if (cashNav) cashNav.classList.toggle('locked', canManageGym() && !hasPaidPlan(gym));
   const badge = document.querySelector('#request-badge');
   if (badge) { badge.hidden = requests.length === 0; badge.textContent = requests.length || ''; }
 }
 
 function home() {
   const tasks = state.requests.length ? `<section class="card home-tasks"><div class="card-head"><h2>Tareas pendientes</h2><span class="status pending">${state.requests.length} pendientes</span></div>${state.requests.map(item => `<div class="task-item"><span class="task-icon">✳</span><div><b>Solicitud de ${esc(`${item.firstName} ${item.lastName}`)}</b><p>Esperando revisión.</p><a href="#" data-page="solicitudes">Revisar →</a></div></div>`).join('')}</section>` : '';
-  return `<div class="page-heading home-page-heading"><div><h1>Inicio</h1></div></div>${tasks}${calendarViewHtml({ month, turns: state.catalog.turns, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
+  return `<div class="page-heading home-page-heading"><div><h1>Inicio</h1></div></div>${tasks}${calendarViewHtml({ month, turns: visibleTurns(), clients: state.clients, dateKey, esc, gymId: membership.gymId, userId: user.uid })}`;
 }
 function requestTurnSummary(item) {
   const labels = (item.requestedTurnIds || []).map(id => {
     const turn = state.catalog.turns.find(candidate => candidate.id === id);
     if (!turn) return id;
-    const enrolled = state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(id)).length;
+    const enrolled = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(id)).length;
     const isFull = enrolled >= Number(turn.capacity);
     const waitingCount = isFull ? state.requests.filter(request => (request.requestedTurnIds || []).includes(id)).length : 0;
     return `${turn.day} ${turn.start}–${turn.end} · ${turn.discipline}${isFull ? ' · LISTA DE ESPERA (' + waitingCount + ')' : ''}`;
@@ -111,7 +177,10 @@ function requestTurnSummary(item) {
 function requestsPage() {
   return `${heading('Solicitudes', 'Revisá las altas, la lista de espera y la demanda de nuevos horarios.')}<section class="card"><div class="card-head"><h2>Solicitudes pendientes</h2><span class="status pending">${state.requests.length} por revisar</span></div>${state.requests.length ? table(state.requests.map(item => {
     const existingClient = state.clients.some(client => client.clientUid === item.clientUid);
-    return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td><button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button></td></tr>`;
+    const actions = can('approveRequests')
+      ? `<button class="button small soft" data-action="approve-request" data-id="${item.id}">Aprobar</button> <button class="button small" data-action="reject-request" data-id="${item.id}">Rechazar</button>`
+      : '<span class="small muted">Solo un usuario con permiso puede resolverla.</span>';
+    return `<tr><td>${person(`${item.firstName} ${item.lastName}`)}<div class="small muted">${existingClient ? 'Solicitud de turnos' : 'Solicitud de alta'}</div></td><td>${esc(item.phone)}<div class="small muted">${esc(item.email || '')}</div></td><td>${requestTurnSummary(item)}</td><td>${actions}</td></tr>`;
   }).join(''), ['Cliente', 'Contacto', 'Horarios solicitados', '']) : '<div class="empty"><strong>No hay solicitudes pendientes</strong>Cuando llegue una nueva, aparecerá aquí.</div>'}</section>`;
 }
 function clientAssignmentHistoryHtml(assignmentHistory) {
@@ -159,7 +228,7 @@ function clientProfileHtml(client, records, assignmentHistory = []) {
     <p><b>Fecha de alta:</b> ${esc(joined)}</p>
     <div class="section-label">Horarios asignados</div>
     ${turnLabels.length ? `<ul class="client-profile-turn-list">${assignedTurns.map(turn => `<li><span>${esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline)}</span><button class="button small danger" data-action="profile-remove-turn" data-client="${esc(client.clientUid || client.id)}" data-turn="${esc(turn.id)}">Quitar</button>${availableTurns.length ? `<button class="button small soft" data-action="profile-change-turn" data-client="${esc(client.clientUid || client.id)}" data-from-turn="${esc(turn.id)}">Cambiar</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted small">No tiene horarios asignados.</p>'}
-    ${client.status === 'active' ? (() => {
+    ${isActiveClient(client) ? (() => {
       const options = availableTurns.map(turn => `<option value="${esc(turn.id)}">${esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline)}</option>`).join('');
       return availableTurns.length ? `<div class="client-profile-assign"><label class="field">Horario configurado<select id="profile-turn-select" class="select">${options}</select></label><button class="button primary small" data-action="profile-assign-turn" data-client="${esc(client.clientUid || client.id)}">Asignar horario</button></div>` : '<p class="muted small">No hay otros horarios configurados disponibles para asignar.</p>';
     })() : ''}
@@ -192,13 +261,14 @@ function clientsPage() {
   return `${heading("Clientes", "Tocá el cliente para abrir su ficha. En Pro y Gold, el teléfono permite escribirle por WhatsApp.")}
     <section class="card client-list-card">${cards ? `<div class="client-list">${cards}</div>` : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
 }
-function turnsForDate(date) { const day = weekDays[date.getDay()]; return state.catalog.turns.filter(turn => turn.day === day); }
+function turnsForDate(date) { const day = weekDays[date.getDay()]; return visibleTurns().filter(turn => turn.day === day); }
 function datePage() {
+  if (!hasPaidPlan(state.gym)) return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'La gestión de turnos desde el calendario está incluida en Pro y Gold.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">En FREE podés asignar un horario desde la ficha del cliente. La asignación desde el calendario se habilita con Pro o Gold.</p><button class="button primary" data-page="planes">Consultar plan</button></section>`;
   const manageClientTurns = clientTurnManagementEnabled();
   const turns = turnsForDate(selectedDate);
   const title = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate);
   const cards = turns.map(turn => {
-    const clients = state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(turn.id));
+    const clients = state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turn.id));
     const capacity = Math.max(0, Number(turn.capacity) || 0);
     const vacancies = Math.max(0, capacity - clients.length);
     const open = expandedTurnId === turn.id;
@@ -216,11 +286,14 @@ function datePage() {
         : vacancies > 0
           ? ''
           : '<p class="small muted">No quedan vacantes en este turno.</p>';
-    return '<article class="turn-day"><button class="turn-day-button" type="button" data-action="toggle-turn" data-turn="' + esc(turn.id) + '" aria-expanded="' + open + '"><span class="turn-hour">' + esc(turn.start) + '–' + esc(turn.end) + '</span><span><b>' + esc(turn.discipline) + '</b><small>' + clients.length + ' clientes asignados</small></span><span class="vacancy-count">' + vacancies + ' vacantes</span><span class="turn-chevron">' + (open ? '−' : '＋') + '</span></button>' + (open ? '<div class="roster"><div class="roster-head"><b>Clientes de este turno</b><span>' + clients.length + ' / ' + esc(capacity) + '</span></div>' + (roster || '<p class="small muted">Todavía no hay clientes asignados.</p>') + (slots ? '<div class="vacant-slots">' + slots + '</div>' : vacancyMessage) + '</div>' : '') + '</article>';
+    return '<article class="turn-day"><button class="turn-day-button" type="button" data-action="toggle-turn" data-turn="' + esc(turn.id) + '" aria-expanded="' + open + '"><span class="turn-hour">' + esc(turn.start) + '–' + esc(turn.end) + '</span><span><b>' + esc(turn.discipline) + '</b><small>' + clients.length + ' clientes asignados</small></span><span class="vacancy-count">' + vacancies + ' vacantes</span><span class="turn-chevron">' + (open ? '−' : '＋') + '</span></button>' + (open ? '<div class="roster"><div class="roster-head"><b>Clientes de este turno</b><span>' + clients.length + ' / ' + esc(capacity) + '</span></div>' + (clients.length > capacity ? '<p class="small status absent">ATENCIÓN: cupo excedido (' + clients.length + ' / ' + capacity + '). No se pueden asignar más clientes hasta liberar lugares.</p>' : '') + (roster || '<p class="small muted">Todavía no hay clientes asignados.</p>') + (slots ? '<div class="vacant-slots">' + slots + '</div>' : vacancyMessage) + '</div>' : '') + '</article>';
   }).join('');
   return heading(title, 'Tocá un turno para ver sus clientes y vacantes. Los nombres permanecen ocultos hasta abrirlo.', '<button class="button" data-page="inicio">← Volver</button>') + '<section class="card">' + (turns.length ? cards : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>') + '</section>';
 }
-function cashPage() { const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
+function cashPage() {
+  if (!hasPaidPlan(state.gym)) return `${heading('Caja monetaria', 'Herramienta incluida en los planes Pro y Gold.')}<section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">Los movimientos de Caja se conservan. Para consultarlos o registrarlos, el gimnasio necesita un plan Pro o Gold activo.</p><button class="button primary" data-page="planes">Consultar plan</button></section>`;
+  if (!can('manageCash')) return `${heading('Caja monetaria', 'Tu cuenta no tiene permiso para consultar la Caja.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+ const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
 function scheduleRowHtml(turn = {}) {
   const days = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
   return `<div class="schedule-editor-row" data-schedule-row data-turn-id="${esc(turn.id || '')}" data-enrolled="${Number(turn.enrolled)||0}" data-waitlist="${turn.waitlist !== false}">
@@ -260,6 +333,8 @@ function refreshScheduleDayCount(group) {
   if (!count && !group.querySelector('.schedule-empty-day')) group.querySelector('.schedule-day-rows')?.insertAdjacentHTML('beforeend','<p class="small muted schedule-empty-day">Todavía no hay horarios este día.</p>');
 }
 function settingsPage() {
+  if (!canManageGym()) return `${heading('Configuración', 'Tu cuenta no tiene permiso para modificar horarios o catálogo.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+
   const turns = state.catalog.turns || [];
   const days = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const groups = days.map(day => scheduleDayGroupHtml(day, turns)).join('');
@@ -308,8 +383,90 @@ function settingsPage() {
       ${(state.polls || []).map(poll => `<article class="poll-result"><h3>${esc(poll.title)}</h3><p class="small muted">${poll.status === 'open' && poll.closesAt?.toDate?.().getTime() > Date.now() ? 'Abierta' : 'Cerrada'} · ${poll.voteCount || 0} votos</p><ul>${(poll.options || []).map(option => `<li>${esc(option)} — <b>${poll.counts?.[option] || 0}</b></li>`).join('')}</ul>${poll.status === 'open' ? `<button class="button small" data-action="close-schedule-poll" data-id="${esc(poll.id)}">Cerrar encuesta</button>` : ''}</article>`).join('') || '<p class="small muted">Todavía no hay encuestas.</p>'}
     </section>`;
 }
-function plansPage() { return `${heading('Planes de GimAPP', 'Los cobros se configurarán más adelante.')}<section class="card"><h2>Plan actual: ${esc(state.gym.plan || 'free')}</h2><p class="muted">Para consultas sobre Pro o Gold: <a href="mailto:tusappasistente@gmail.com">tusappasistente@gmail.com</a>.</p></section>`; }
-function view() { return ({ inicio: home, solicitudes: requestsPage, clientes: clientsPage, fecha: datePage, caja: cashPage, configuracion: settingsPage, planes: plansPage }[page] || home)(); }
+function teamPage() {
+  if (membership.role !== 'owner') return `${heading('Equipo', 'Solo el dueño puede administrar el equipo.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+  const plan = effectivePlan(state.gym);
+  const members = state.team.members || [];
+  const invitations = state.team.invitations || [];
+  const accountCount = members.filter(member => member.active).length + invitations.length;
+  const atProLimit = plan === 'pro' && accountCount >= 3;
+  if (!['pro', 'gold'].includes(plan)) {
+    const linkedMembers = members.filter(member => member.role !== 'owner' && member.active).map(member =>
+      `<div class="team-invitation-row"><div><b>${esc(member.name || 'Empleado')}</b><p class="small muted">${esc(member.email || '')} · Acceso bloqueado por plan</p></div><button class="button small danger" data-action="deactivate-team-member" data-uid="${esc(member.uid)}">Desactivar cuenta</button></div>`).join('');
+    const pendingInvites = invitations.map(invite =>
+      `<div class="team-invitation-row"><div><b>${esc(invite.email)}</b><p class="small muted">Invitación pendiente</p></div><button class="button small danger" data-action="revoke-team-invitation" data-id="${esc(invite.id)}">Revocar</button></div>`).join('');
+    return `${heading('Equipo', 'Sumá profesionales y organizá sus horarios y permisos.')}
+      <section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">El plan Gratis incluye una sola cuenta: la del dueño. Pro permite hasta 3 cuentas en total; Gold permite usuarios internos ilimitados y permisos avanzados.</p><button class="button primary" data-page="planes">Conocer planes</button></section>
+      <section class="card"><h2>Cuentas vinculadas</h2><p class="small muted">Los empleados no pueden ingresar mientras el gimnasio esté en Gratis. Podés desactivar las cuentas sobrantes; sus datos y registros históricos se conservan.</p>${linkedMembers || '<p class="small muted">No hay empleados activos.</p>'}${pendingInvites}</section>`;
+  }
+  const permissionInputs = (selected = {}, prefix = 'new') => teamPermissionLabels.map(([key, label]) => {
+    const disabled = plan !== 'gold' && goldOnlyPermissions.has(key);
+    return `<label class="team-check ${disabled ? 'disabled' : ''}"><input type="checkbox" ${selected[key] === true && !disabled ? 'checked' : ''} data-permission="${key}" ${prefix === 'new' ? 'data-new-permission' : ''} ${disabled ? 'disabled' : ''}><span>${label}${disabled ? ' · Gold' : ''}</span></label>`;
+  }).join('');
+  const turnInputs = (selected = [], prefix = 'new') => (state.catalog.turns || []).map(turn =>
+    `<label class="team-check"><input type="checkbox" value="${esc(turn.id)}" ${selected.includes(turn.id) ? 'checked' : ''} data-turn="${esc(turn.id)}" ${prefix === 'new' ? 'data-new-turn' : ''}><span>${esc(turn.day)} · ${esc(turn.start)} · ${esc(turn.discipline)}</span></label>`
+  ).join('') || '<p class="small muted">Primero configurá horarios para poder asignarlos.</p>';
+  const legacyPermissions = member => {
+    if (member.permissions && Object.keys(member.permissions).length) return member.permissions;
+    const defaults = member.role === 'complete' ? teamPermissionLabels.map(([key]) => key)
+      : member.role === 'intermediate' ? ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance']
+      : member.role === 'basic' ? ['viewSchedule'] : [];
+    return Object.fromEntries(defaults.map(key => [key, true]));
+  };
+  const memberCards = members.filter(member => member.role !== 'owner' && member.active).map(member => `
+    <article class="team-member card" data-team-member data-uid="${esc(member.uid)}">
+      <div class="card-head"><div><h3>${esc(member.name || 'Empleado')}</h3><p class="small muted">${esc(member.email || '')}</p></div><span class="status">${member.active ? 'Activo' : 'Inactivo'}</span></div>
+      <div class="section-label">Permisos individuales</div><div class="team-check-grid">${permissionInputs(legacyPermissions(member), 'member')}</div>
+      <div class="section-label">Horarios asignados</div><div class="team-check-grid">${turnInputs(member.assignedTurnIds || [], 'member')}</div>
+      <div class="team-actions"><button class="button primary small" data-action="save-team-member" data-uid="${esc(member.uid)}">Guardar cambios</button><button class="button danger small" data-action="deactivate-team-member" data-uid="${esc(member.uid)}">Desactivar acceso</button></div>
+    </article>`).join('');
+  const invitationRows = invitations.map(invite => `
+    <div class="team-invitation-row"><div><b>${esc(invite.email)}</b><p class="small muted">Vence: ${new Date(invite.expiresAt).toLocaleDateString('es-AR')}</p></div><button class="button small danger" data-action="revoke-team-invitation" data-id="${esc(invite.id)}">Revocar</button></div>`).join('');
+  return `${heading('Equipo', 'Invitá empleados, asignales horarios y definí qué pueden hacer.')}
+    <section class="card">
+      <div class="card-head"><h2>Uso de cuentas</h2><span class="status">${plan.toUpperCase()}</span></div>
+      <p class="muted">${plan === 'pro' ? accountCount + ' de 3 cuentas ocupadas. El límite incluye al dueño y las invitaciones pendientes.' : accountCount + ' cuentas ocupadas. Gold no tiene límite de usuarios internos.'}</p>
+    </section>
+    <section class="card team-invite-card">
+      <div class="card-head"><h2>Invitar a un empleado</h2></div>
+      <label class="field">Nombre del empleado<input id="team-invite-name" maxlength="120" required placeholder="Nombre y apellido"></label>
+      <label class="field">Correo electrónico<input id="team-invite-email" type="email" maxlength="254" required placeholder="empleado@correo.com"></label>
+      <div class="section-label">Permisos que tendrá</div><div class="team-check-grid" data-team-new-permissions>${permissionInputs({}, 'new')}</div>
+      <div class="section-label">Horarios que tendrá asignados</div><div class="team-check-grid" data-team-new-turns>${turnInputs([], 'new')}</div>
+      <p class="small muted">La invitación vence en 7 días. El empleado debe ingresar con el correo indicado y verificarlo. Después podés copiarle el enlace para que complete el alta.</p>
+      ${atProLimit ? '<p class="small muted">Llegaste al límite de 3 cuentas del plan Pro. Para sumar otra persona, desactivá una cuenta o pasá a Gold.</p>' : ''}<button class="button primary" data-action="create-team-invitation" ${atProLimit ? 'disabled' : ''}>Crear invitación</button>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Invitaciones pendientes</h2><span class="status">${invitations.length}</span></div>
+      ${invitationRows || '<p class="small muted">No hay invitaciones pendientes.</p>'}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Empleados</h2><span class="status">${members.filter(member => member.active && member.role !== 'owner').length} activos</span></div>
+      ${memberCards || '<p class="small muted">Todavía no hay empleados incorporados.</p>'}
+    </section>`;
+}
+
+function plansPage() {
+  if (membership.role !== 'owner') return `${heading('Planes de GimAPP', 'Solo el dueño del gimnasio puede consultar esta sección.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
+
+  const plan = String(state.gym?.plan || 'free').trim().toLowerCase();
+  return `${heading('Planes de GimAPP', 'La asignación y modificación de planes se administra desde TusAPP Admin.')}
+    <section class="card">
+      <h2>Plan actual: ${esc(plan.toUpperCase())}</h2>
+      <p class="muted">El administrador autorizado de TusAPP asigna o modifica el plan de este gimnasio. Para consultar un cambio, comunicate con el equipo de TusAPP.</p>
+      <p class="muted">La asignación administrativa no representa un cobro. Los pagos automáticos todavía no están conectados.</p>
+      <p class="muted">Para consultas: <a href="mailto:tusappasistente@gmail.com">tusappasistente@gmail.com</a>.</p>
+    </section>`;
+}
+function view() {
+  if (page === 'solicitudes' && !(can('viewRequests') || can('approveRequests'))) page = 'inicio';
+  if (page === 'clientes' && !(can('viewClients') || can('manageClients') || can('takeAttendance'))) page = 'inicio';
+  if (page === 'fecha' && !(can('viewSchedule') || can('takeAttendance'))) page = 'inicio';
+  if (page === 'caja' && !can('manageCash')) page = 'inicio';
+  if (page === 'configuracion' && !canManageGym()) page = 'inicio';
+  if (['planes', 'equipo'].includes(page) && membership.role !== 'owner') page = 'inicio';
+  return ({ inicio: home, solicitudes: requestsPage, clientes: clientsPage, fecha: datePage, caja: cashPage, configuracion: settingsPage, equipo: teamPage, planes: plansPage }[page] || home)();
+}
 async function render() { app.innerHTML = '<div class="empty"><strong>Cargando…</strong></div>'; try { await load(); nav.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.page === page)); document.querySelector('.page-content')?.classList.toggle('home-page-content', page === 'inicio'); app.innerHTML = view(); bindCalendarSettings(app, membership.gymId, user.uid, render, toast); } catch (error) { app.innerHTML = `<div class="empty"><strong>No se pudieron cargar los datos</strong>${esc(error.message)}</div>`; } }
 
 nav.addEventListener('click', event => { const item = event.target.closest('[data-page]'); if (item) { page = item.dataset.page; render(); } });
@@ -332,6 +489,46 @@ document.addEventListener('click', async event => {
   if (button.dataset.date) { selectedDate = new Date(`${button.dataset.date}T12:00:00`); page = 'fecha'; render(); return; }
   const action = button.dataset.action;
   if (action === 'copy-catalog-link') { await copyOwnCatalogUrl(); return; }
+  if (action === 'create-team-invitation') {
+    try {
+      const name = document.querySelector('#team-invite-name').value.trim();
+      const email = document.querySelector('#team-invite-email').value.trim();
+      const permissions = Object.fromEntries([...document.querySelectorAll('[data-new-permission]')].map(input => [input.dataset.permission, input.checked]));
+      const assignedTurnIds = [...document.querySelectorAll('[data-new-turn]:checked')].map(input => input.value);
+      const result = await createTeamInvitation({ gymId: membership.gymId, name, email, permissions, assignedTurnIds });
+      const inviteUrl = new URL('../index.html', window.location.href);
+      inviteUrl.searchParams.set('gym', membership.gymId);
+      inviteUrl.searchParams.set('invite', result.invitationId);
+      const link = inviteUrl.toString();
+      openModal('Invitación creada', `<p>Compartí este enlace con <b>${esc(email)}</b>. Solo esa dirección podrá aceptarlo y vence en 7 días.</p><label class="field">Enlace de invitación<input id="team-invite-link" readonly value="${esc(link)}"></label>`, `<button class="button" data-close>Cerrar</button><button class="button primary" data-action="copy-team-link" data-link="${esc(link)}">Copiar enlace</button>`);
+      render();
+    } catch (error) { toast(error?.message || 'No se pudo crear la invitación.'); }
+  }
+  if (action === 'copy-team-link') {
+    try { await navigator.clipboard.writeText(button.dataset.link); toast('Enlace copiado.'); }
+    catch { document.querySelector('#team-invite-link')?.select(); toast('Seleccioná y copiá el enlace manualmente.'); }
+  }
+  if (action === 'save-team-member') {
+    try {
+      const memberCard = button.closest('[data-team-member]');
+      const permissions = Object.fromEntries([...memberCard.querySelectorAll('[data-permission]')].map(input => [input.dataset.permission, input.checked]));
+      const assignedTurnIds = [...memberCard.querySelectorAll('[data-turn]:checked')].map(input => input.value);
+      await updateTeamMember({ gymId: membership.gymId, memberUid: button.dataset.uid, permissions, assignedTurnIds });
+      toast('Permisos y horarios actualizados.');
+      render();
+    } catch (error) { toast(error?.message || 'No se pudieron guardar los cambios.'); }
+  }
+  if (action === 'deactivate-team-member') {
+    if (!confirm('¿Desactivar el acceso de este empleado? Sus datos y registros históricos se conservarán.')) return;
+    try { await deactivateTeamMember({ gymId: membership.gymId, memberUid: button.dataset.uid }); toast('Acceso desactivado.'); render(); }
+    catch (error) { toast(error?.message || 'No se pudo desactivar el acceso.'); }
+  }
+  if (action === 'revoke-team-invitation') {
+    if (!confirm('¿Revocar esta invitación pendiente?')) return;
+    try { await revokeTeamInvitation({ gymId: membership.gymId, invitationId: button.dataset.id }); toast('Invitación revocada.'); render(); }
+    catch (error) { toast(error?.message || 'No se pudo revocar la invitación.'); }
+  }
+
   if (action === 'today') { month = new Date(); render(); }
   if (action === 'prev-month') { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); }
   if (action === 'next-month') { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); render(); }
@@ -350,25 +547,20 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'client-profile') {
+    if (!(can('viewClients') || can('manageClients'))) { toast('Tu permiso no incluye consultar la ficha personal del cliente.'); return; }
     const client = state.clients.find(item => (item.clientUid || item.id) === button.dataset.client);
     if (!client) { toast('No se encontró la ficha de este cliente.'); return; }
     button.disabled = true;
     try {
       const clientUid = client.clientUid || client.id;
-      const [attendanceResult, historyResult] = await Promise.all([
-        getClientAttendance({ gymId: membership.gymId, clientUid }).then(records => ({ records })).catch(error => ({ error })),
-        getClientAssignmentHistory({ gymId: membership.gymId, clientUid }).then(assignmentHistory => ({ assignmentHistory })).catch(error => ({ error })),
-      ]);
-      const records = attendanceResult.records || [];
-      const assignmentHistory = historyResult.assignmentHistory || [];
-      const loadWarnings = [
-        attendanceResult.error ? 'No se pudo cargar el historial de asistencias.' : '',
-        historyResult.error ? 'No se pudo cargar el historial de turnos.' : '',
-      ].filter(Boolean);
-      const warningHtml = loadWarnings.length
-        ? '<div class="empty"><strong>Ficha cargada con información parcial</strong>' + loadWarnings.map(esc).join(' ') + '</div>'
+      const profile = await getClientProfile({ gymId: membership.gymId, clientUid });
+      const records = Array.isArray(profile.attendanceHistory) ? profile.attendanceHistory : [];
+      const assignmentHistory = Array.isArray(profile.assignmentHistory) ? profile.assignmentHistory : [];
+      const profileClient = profile.client || client;
+      const warningHtml = profile.attendanceAllowed === false
+        ? '<div class="empty"><strong>Ficha personal disponible</strong>No tenés permiso para consultar el historial de asistencias.</div>'
         : '';
-      openModal(`Ficha · ${esc(client.firstName || '')} ${esc(client.lastName || '')}`, warningHtml + clientProfileHtml(client, records, assignmentHistory), '<button class="button" data-close>Cerrar</button>');
+      openModal(`Ficha · ${esc(profileClient.firstName || '')} ${esc(profileClient.lastName || '')}`, warningHtml + clientProfileHtml(profileClient, records, assignmentHistory), '<button class="button" data-close>Cerrar</button>');
     } catch (error) {
       toast(error?.message || 'No se pudo cargar la ficha del cliente.');
     } finally {
@@ -377,9 +569,17 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'profile-assign-turn') {
+    if (!can('manageClients')) { toast('Tu cuenta no tiene permiso para asignar clientes.'); return; }
     const turnId = document.querySelector('#profile-turn-select')?.value;
     const clientUid = button.dataset.client;
     if (!turnId || !clientUid) { toast('Elegí un horario configurado.'); return; }
+    const selectedTurn = state.catalog.turns.find(turn => turn.id === turnId);
+    const enrolled = state.clients.filter(client => isActiveClient(client) && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turnId)).length;
+    const capacity = Number(selectedTurn?.capacity);
+    if (selectedTurn && Number.isFinite(capacity) && enrolled >= capacity) {
+      toast(`Este turno está completo (${enrolled}/${capacity}). No se asignó el cliente.`);
+      return;
+    }
     button.disabled = true;
     try {
       const result = await assignClientToTurn({ gymId: membership.gymId, clientUid, actorUid: user.uid, turnId });
@@ -415,7 +615,7 @@ document.addEventListener('click', async event => {
   if (action === 'assign-from-turn') {
     if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
     const turnId = button.dataset.turn;
-    const eligible = state.clients.filter(client => client.status === 'active' && !(client.assignedTurnIds || []).includes(turnId));
+    const eligible = state.clients.filter(client => isActiveClient(client) && !(client.assignedTurnIds || []).includes(turnId));
     if (!eligible.length) { toast('No hay clientes activos disponibles para asignar a este turno.'); return; }
     const options = eligible.map(client => '<option value="' + esc(client.clientUid || client.id) + '">' + esc((client.firstName || '') + ' ' + (client.lastName || '') + ' · ' + (client.displayId || client.id)) + '</option>').join('');
     openModal('Asignar cliente a la vacante', '<p class="small muted">Se muestran clientes activos que todavía no están asignados a este turno. Pueden estar asignados a otros turnos.</p><label class="field">Cliente<select id="assignment-client" class="select">' + options + '</select></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="confirm-assign-client" data-turn="' + esc(turnId) + '">Asignar</button>');
@@ -437,7 +637,7 @@ document.addEventListener('click', async event => {
     const publishedTurnIds = new Set(state.catalog.published === true ? (state.catalog.turnIds || []) : []);
     const choices = state.catalog.turns.filter(turn => turn.id !== fromTurnId
       && publishedTurnIds.has(turn.id)
-      && Math.max(0, Number(turn.capacity) - state.clients.filter(client => client.status === 'active' && (client.assignedTurnIds || []).includes(turn.id)).length) > 0)
+      && Math.max(0, Number(turn.capacity) - state.clients.filter(client => isActiveClient(client) && (client.assignedTurnIds || []).includes(turn.id)).length) > 0)
       .map(turn => '<option value="' + esc(turn.id) + '">' + esc(turn.day + ' · ' + turn.start + '–' + turn.end + ' · ' + turn.discipline) + '</option>').join('');
     if (!choices) { toast('No hay otro turno configurado para cambiar al cliente.'); return; }
     openModal('Cambiar turno del cliente', '<p class="small muted">El cambio se registra en la ficha del cliente. Si el turno destino está completo, no se modificará nada.</p><label class="field">Nuevo turno<select id="change-turn-target" class="select">' + choices + '</select></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="confirm-change-client-turn" data-client="' + esc(clientUid) + '" data-from-turn="' + esc(fromTurnId) + '">Cambiar turno</button>');
@@ -462,6 +662,7 @@ document.addEventListener('click', async event => {
     finally { if (button.isConnected) button.disabled = false; }
     return;
   }
+  if (action === 'attendance' && !can('takeAttendance')) { toast('Tu cuenta no tiene permiso para registrar asistencia.'); return; }
   if (action === 'attendance') { button.disabled = true; try { await saveAttendance({ gymId: membership.gymId, trainerUid: user.uid, clientUid: button.dataset.client, turnId: button.dataset.turn, date: dateKey(selectedDate), status: button.dataset.status }); toast('Asistencia guardada y registrada en la ficha.'); } catch (error) { toast(error?.message || 'No se pudo guardar la asistencia.'); } finally { if (button.isConnected) button.disabled = false; } }
   if (action === 'new-cash') openModal('Registrar movimiento', '<label class="field">Tipo<select id="cash-type" class="select"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></label><label class="field">Importe<input id="cash-amount" type="number" min="1"></label><label class="field">Categoría<input id="cash-category"></label><label class="field">Detalle<input id="cash-note"></label><label class="field">Fecha<input id="cash-date" type="date" value="' + dateKey(new Date()) + '"></label>', '<button class="button" data-close>Cancelar</button><button class="button primary" data-action="save-cash">Guardar</button>');
   if (action === 'save-cash') { await addCashEntry({ gymId: membership.gymId, type: document.querySelector('#cash-type').value, amount: document.querySelector('#cash-amount').value, category: document.querySelector('#cash-category').value, note: document.querySelector('#cash-note').value, date: document.querySelector('#cash-date').value, actorUid: user.uid }); modal.close(); toast('Movimiento guardado.'); render(); }
@@ -520,7 +721,7 @@ document.addEventListener('click', async event => {
       discipline: row.querySelector('.schedule-discipline').value.trim(),
       instructor: row.querySelector('.schedule-instructor').value.trim(),
       capacity: Number(row.querySelector('.schedule-capacity').value) || 10,
-      enrolled: row.dataset.turnId ? state.clients.filter(client => client.status === 'active' && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(row.dataset.turnId)).length : 0,
+      enrolled: row.dataset.turnId ? state.clients.filter(client => isActiveClient(client) && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(row.dataset.turnId)).length : 0,
       waitlist: row.dataset.waitlist !== 'false',
     }));
     const allowOverlaps = document.querySelector('#allow-overlaps').checked;
@@ -553,7 +754,7 @@ document.addEventListener('click', async event => {
       }
     }
     const nextTurnIds = new Set(turns.map(turn => turn.id));
-    const assignedTurnIds = new Set(state.clients.filter(client => client.status === 'active' && Array.isArray(client.assignedTurnIds)).flatMap(client => client.assignedTurnIds));
+    const assignedTurnIds = new Set(state.clients.filter(client => isActiveClient(client) && Array.isArray(client.assignedTurnIds)).flatMap(client => client.assignedTurnIds));
     const removedAssignedTurn = state.catalog.turns.find(turn => assignedTurnIds.has(turn.id) && !nextTurnIds.has(turn.id));
     if (removedAssignedTurn) {
       toast(`No podés quitar ${removedAssignedTurn.day} ${removedAssignedTurn.start}–${removedAssignedTurn.end}: tiene clientes asignados.`);
