@@ -4,7 +4,7 @@ Las reglas actuales publicadas en el proyecto TusAPP (`punto-electro-f3b73`) fue
 
 **No agregues solamente un match de administrador mientras permanezca la regla general** `allow read, write: if request.auth != null;`: Firestore combina permisos coincidentes con OR, por lo que una regla más específica que deniegue no anula una regla general que permita.
 
-El archivo completo mantiene el acceso autenticado actual a los demás documentos, pero excluye `platformAdmins/**` de esa regla general. En esa colección:
+El archivo completo mantiene el acceso autenticado actual a los demás documentos, pero excluye la colección `platformAdmins` de esa regla general usando el primer segmento de ruta (`collection != 'platformAdmins'`). En esa colección:
 - cada UID puede leer únicamente su propio documento si `enabled == true`;
 - `list`, `create`, `update` y `delete` están denegados al cliente;
 - la cuenta administradora se provisiona desde Firebase Console.
