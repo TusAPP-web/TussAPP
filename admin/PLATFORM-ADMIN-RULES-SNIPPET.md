@@ -1,17 +1,18 @@
-# Regla mínima para TusAPP Admin
+# Reglas completas para TusAPP Admin
 
-Este fragmento es para **integrar dentro de las reglas actuales de Firestore del proyecto Punto Electro** (`punto-electro-f3b73`). No es un archivo completo de reglas y no debe desplegarse como reemplazo.
+Las reglas actuales publicadas en el proyecto TusAPP (`punto-electro-f3b73`) fueron revisadas por el usuario. La versión completa preparada para desplegar está en [`firestore.rules`](./firestore.rules).
 
-```firestore
-match /platformAdmins/{uid} {
-  allow get: if request.auth != null
-    && request.auth.uid == uid
-    && resource.data.enabled == true;
-  allow list: if false;
-  allow create, update, delete: if false;
-}
+**No agregues solamente un match de administrador mientras permanezca la regla general** `allow read, write: if request.auth != null;`: Firestore combina permisos coincidentes con OR, por lo que una regla más específica que deniegue no anula una regla general que permita.
+
+El archivo completo mantiene el acceso autenticado actual a los demás documentos, pero excluye `platformAdmins/**` de esa regla general. En esa colección:
+- cada UID puede leer únicamente su propio documento si `enabled == true`;
+- `list`, `create`, `update` y `delete` están denegados al cliente;
+- la cuenta administradora se provisiona desde Firebase Console.
+
+Para desplegar solo estas reglas (sin desplegar Functions), desde la raíz del repositorio ejecutá:
+
+```bash
+firebase deploy --config admin/firebase.json --project punto-electro-f3b73 --only firestore:rules
 ```
 
-El panel necesita leer únicamente su propio documento `platformAdmins/{UID}`. La función de servidor verifica el mismo documento con Admin SDK, que no depende de estas reglas del cliente.
-
-**Antes de publicar:** revisar todas las reglas existentes. Firestore combina permisos con OR; un `allow read, write: if true` en otra coincidencia también daría acceso. No modificar ni reemplazar reglas de Punto Electro sin comparar con la versión publicada.
+Este archivo es el conjunto completo de reglas para el proyecto TusAPP según las reglas que el usuario compartió. No lo despliegues en el proyecto GimAPP.
