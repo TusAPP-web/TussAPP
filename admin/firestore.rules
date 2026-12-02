@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Mantiene el acceso actual para los demás documentos de TusAPP.
+    // Excluye platformAdmins/** porque los permisos coincidentes se combinan con OR.
+    match /{document=**} {
+      allow read, write: if request.auth != null
+        && !document.matches('^platformAdmins/.*$');
+    }
+
+    // Solo cada administrador puede leer su propio registro habilitado.
+    // La creación y edición se hacen desde Firebase Console / entorno seguro.
+    match /platformAdmins/{uid} {
+      allow get: if request.auth != null
+        && request.auth.uid == uid
+        && resource.data.enabled == true;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}
