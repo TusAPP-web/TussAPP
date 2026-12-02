@@ -21,13 +21,22 @@ En Firebase Console, proyecto **Punto Electro**:
 
 El proyecto queda dedicado a TusAPP. Antes de deshabilitar cualquier método de autenticación antiguo, revisar si alguna función de TusAPP todavía lo utiliza; no eliminar usuarios ni configuraciones heredadas sin comprobar su uso.
 
-## 2. Firestore: revisar antes de cambiar reglas
+## 2. Firestore: reglas preparadas
 
-El panel consulta el documento `platformAdmins/{uid}` en Firestore del proyecto Punto Electro. Todavía hay que verificar que Firestore esté disponible en ese proyecto y revisar las reglas que están publicadas.
+Las reglas actuales de TusAPP que compartió el usuario permiten leer y escribir todos los documentos a cualquier usuario autenticado. La regla general debe excluir `platformAdmins/**`; de lo contrario, una regla específica que deniegue operaciones no las bloquea, porque Firestore combina los permisos coincidentes con OR.
 
-No desplegar las reglas de `apps/gimapp/firestore.rules` en Punto Electro: ese archivo pertenece a GimAPP y no debe usarse como reemplazo de las reglas de Punto Electro.
+Se agregó el archivo completo `admin/firestore.rules`. Mantiene el acceso autenticado actual a los demás documentos y protege `platformAdmins/{uid}`:
+- el administrador solo puede leer su propio documento habilitado;
+- el cliente no puede listar, crear, modificar ni borrar administradores;
+- el registro se provisiona desde Firebase Console.
 
-Integrar el fragmento de [`PLATFORM-ADMIN-RULES-SNIPPET.md`](./PLATFORM-ADMIN-RULES-SNIPPET.md) dentro de las reglas actuales de Firestore para `platformAdmins/{uid}`. No reemplazar las reglas publicadas. Antes de publicar, comprobar que no exista una regla más amplia que permita acceso a todos los documentos; las reglas de Firestore se combinan por OR.
+El archivo está conectado a `admin/firebase.json`. Para publicar **solo las reglas** desde la raíz del repositorio, ejecutá en Google Cloud Shell o en un entorno con Firebase CLI autenticado:
+
+```bash
+firebase deploy --config admin/firebase.json --project punto-electro-f3b73 --only firestore:rules
+```
+
+Este comando no despliega las Cloud Functions. No despliegues `apps/gimapp/firestore.rules` en Punto Electro ni despliegues `admin/firestore.rules` en GimAPP.
 
 ## 3. Crear la cuenta administradora
 
