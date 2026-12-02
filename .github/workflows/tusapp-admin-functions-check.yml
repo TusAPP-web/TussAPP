@@ -18,6 +18,7 @@ on:
       - feature/tusapp-central-plans
     paths:
       - 'admin/functions/**'
+      - 'admin/firestore.rules'
       - 'admin/firebase.json'
       - 'apps/gimapp/firestore.rules'
       - 'apps/gimapp/firebase.json'
