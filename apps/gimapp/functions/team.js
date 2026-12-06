@@ -219,6 +219,10 @@ exports.createTeamInvitation = onCall(options, async request => {
     if (gym.plan === 'pro' && seats >= 3) {
       throw new HttpsError('resource-exhausted', 'El plan Pro permite hasta 3 cuentas en total, incluido el dueño. Revocá una invitación o cambiá a Gold.');
     }
+    // Serializa reservas concurrentes: todas las invitaciones Pro modifican el mismo documento del gimnasio.
+    if (gym.plan === 'pro') {
+      tx.update(gymRef, { teamSeatRevision: (Number(gym.teamSeatRevision) || 0) + 1 });
+    }
     tx.create(invitationRef, {
       email, name, role: 'staff', permissions, assignedTurnIds: turnIds,
       status: 'pending', createdBy: uid,
@@ -274,6 +278,10 @@ exports.acceptTeamInvitation = onCall(options, async request => {
     const seats = gym.plan === 'pro' ? await countReservedSeats(tx, gymRef) : 0;
     if (gym.plan === 'pro' && seats > 3) {
       throw new HttpsError('resource-exhausted', 'Se alcanzó el máximo de 3 cuentas del plan Pro.');
+    }
+    // La aceptación también reserva el cupo bajo el mismo bloqueo transaccional que las invitaciones.
+    if (gym.plan === 'pro') {
+      tx.update(gymRef, { teamSeatRevision: (Number(gym.teamSeatRevision) || 0) + 1 });
     }
     const fallbackTurns = catalogSnap.exists && Array.isArray(catalogSnap.data().turns) ? catalogSnap.data().turns : [];
     const assignedTurnIds = validateTurns(gym, invite.assignedTurnIds || [], fallbackTurns);
