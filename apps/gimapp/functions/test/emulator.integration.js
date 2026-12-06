@@ -143,6 +143,40 @@ async function register(uidToken, gymId) {
     const basicEmployeePermissions = {
       viewSchedule: true, viewClients: true, viewRequests: true, takeAttendance: true,
     };
+    // Dos invitaciones simultáneas no pueden superar el límite Pro de tres cuentas.
+    const concurrentOwner = await authUser('concurrent-owner@example.test');
+    await db.doc('gyms/gym-team-pro-concurrent').set({
+      ownerUid: concurrentOwner.localId, name: 'Gimnasio Pro Concurrencia',
+      status: 'active', plan: 'pro', scheduleTurns: [],
+    });
+    await db.doc('gyms/gym-team-pro-concurrent/team/' + concurrentOwner.localId).set({
+      uid: concurrentOwner.localId, name: 'Dueño', email: 'concurrent-owner@example.test',
+      role: 'owner', active: true,
+    });
+    await db.doc('gyms/gym-team-pro-concurrent/team/existing-employee').set({
+      uid: 'existing-employee', name: 'Empleado existente',
+      email: 'existing-employee@example.test', role: 'staff', active: true,
+    });
+    const concurrentInvites = await Promise.all([
+      call('createTeamInvitation', concurrentOwner.idToken, {
+        gymId: 'gym-team-pro-concurrent', name: 'Concurrente A',
+        email: 'concurrent-a@example.test', permissions: basicEmployeePermissions,
+        assignedTurnIds: [],
+      }),
+      call('createTeamInvitation', concurrentOwner.idToken, {
+        gymId: 'gym-team-pro-concurrent', name: 'Concurrente B',
+        email: 'concurrent-b@example.test', permissions: basicEmployeePermissions,
+        assignedTurnIds: [],
+      }),
+    ]);
+    assert.equal(concurrentInvites.filter(item => item.status === 200).length, 1,
+      JSON.stringify(concurrentInvites));
+    assert.equal(concurrentInvites.filter(item => item.body.error?.status === 'RESOURCE_EXHAUSTED').length, 1,
+      JSON.stringify(concurrentInvites));
+    const reservedInvitations = await db.collection('gyms/gym-team-pro-concurrent/teamInvitations')
+      .where('status', '==', 'pending').get();
+    assert.equal(reservedInvitations.size, 1, 'Solo debe quedar una invitación reservando el tercer cupo Pro.');
+
     const inviteOne = await call('createTeamInvitation', teamOwner.idToken, {
       gymId: 'gym-team-pro', name: 'Empleado Uno', email: 'employee-one@example.test',
       permissions: basicEmployeePermissions, assignedTurnIds: ['turn-morning'],
