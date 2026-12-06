@@ -11,7 +11,7 @@ Este directorio contiene dos roles personalizados y un script que los crea/actua
 - **TusAPP (`punto-electro-f3b73`)**: leer, consultar, crear y actualizar entidades de TusAPP Admin.
 - **GimAPP (`gimapp-67719`)**: leer, consultar y actualizar entidades existentes; no permite crear ni borrar documentos.
 
-Los permisos de Firestore IAM tienen alcance de proyecto/base de datos, no de colección. El proyecto TusAPP queda dedicado íntegramente a TusAPP según la decisión del usuario.
+Los permisos de Firestore IAM no se pueden limitar por colección. El script agrega condiciones IAM para restringir cada binding a la base de datos `(default)` de su proyecto, siguiendo el mecanismo oficial de acceso por base de datos. Esto evita que el rol se extienda a otras bases de datos futuras, pero **no separa colecciones dentro de `(default)`**: en GimAPP, la cuenta runtime conserva permisos de lectura/consulta y actualización sobre cualquier documento de esa base. El código de TusAPP Admin solo usa rutas de gimnasios y campos de plan, pero esta limitación técnica debe considerarse antes de aplicar el permiso. El proyecto TusAPP queda dedicado íntegramente a TusAPP según la decisión del usuario.
 
 ## Aplicar desde Google Cloud Shell
 
@@ -27,7 +27,7 @@ Los permisos de Firestore IAM tienen alcance de proyecto/base de datos, no de co
    ```bash
    bash admin/iam/setup-roles.sh
    ```
-4. El script muestra la cuenta activa y pide escribir `APLICAR` antes de realizar cambios.
+4. El script muestra la cuenta activa y pide escribir `APLICAR` antes de realizar cambios. Los bindings quedan condicionados a `projects/{proyecto}/databases/(default)`; no abarcan otras bases de datos.
 
 La persona que lo ejecuta necesita permisos para crear/actualizar roles IAM personalizados y agregar bindings de proyecto en ambos proyectos. Si el script informa falta de permisos, no concedas Owner por comodidad: compartí el error exacto para identificar el permiso faltante.
 
