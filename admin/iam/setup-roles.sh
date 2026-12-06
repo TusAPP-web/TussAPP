@@ -37,12 +37,12 @@ ensure_role "${GIMAPP_PROJECT}" "gimappPlanManager" "${SCRIPT_DIR}/gimapp-plan-m
 gcloud projects add-iam-policy-binding "${TUSAPP_PROJECT}" \
   --member="serviceAccount:${RUNTIME_SA}" \
   --role="projects/${TUSAPP_PROJECT}/roles/tusappAdminRuntime" \
-  --condition=None
+  --condition="expression=resource.name == 'projects/${TUSAPP_PROJECT}/databases/(default)',title=TusAPP default Firestore database,description=Limit runtime access to the default Firestore database"
 
 gcloud projects add-iam-policy-binding "${GIMAPP_PROJECT}" \
   --member="serviceAccount:${RUNTIME_SA}" \
   --role="projects/${GIMAPP_PROJECT}/roles/gimappPlanManager" \
-  --condition=None
+  --condition="expression=resource.name == 'projects/${GIMAPP_PROJECT}/databases/(default)',title=GimAPP default Firestore database,description=Limit runtime access to the default Firestore database"
 
 echo
 echo "Permisos IAM agregados. No se crearon claves ni se modificaron reglas Firestore."
