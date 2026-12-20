@@ -163,14 +163,10 @@ exports.assignClientToTurn = onCall(options, async (request) => {
       throw new HttpsError('permission-denied', 'No tenés acceso activo a este gimnasio.');
     }
     const gym = gymSnap.data(), team = teamSnap.data();
-    const expiry = gym.planExpiresAt;
-    const paid = ['pro', 'gold'].includes(gym.plan) && (!expiry || expiry.toMillis() > Date.now());
     const allowed = team.role === 'owner' ||
       (!team.permissions && team.role === 'complete') ||
-      (paid && gym.plan === 'gold' && team.permissions?.manageClients === true);
+      team.permissions?.manageClients === true;
     if (!allowed) throw new HttpsError('permission-denied', 'Tu cuenta no tiene permiso para asignar clientes.');
-    // En FREE el dueño puede asignar desde la ficha; el calendario sigue bloqueado por la interfaz.
-    if (!paid && team.role !== 'owner') throw new HttpsError('failed-precondition', 'La gestión de equipo requiere Pro o Gold.');
     if (!clientSnap.exists || clientSnap.data().status === 'inactive') {
       throw new HttpsError('not-found', 'No se encontró un cliente activo.');
     }
