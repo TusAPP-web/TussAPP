@@ -4,11 +4,6 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function teamRecord(gymId) { return get(/databases/$(database)/documents/gyms/$(gymId)/team/$(request.auth.uid)); }
-    function paidPlan(gymId) {
-      let gym = get(/databases/$(database)/documents/gyms/$(gymId)).data;
-      return gym.plan in ['pro', 'gold']
-        && (!('planExpiresAt' in gym) || gym.planExpiresAt == null || gym.planExpiresAt > request.time);
-    }
     function activeMember(gymId) {
       return signedIn()
         && exists(/databases/$(database)/documents/gyms/$(gymId)/team/$(request.auth.uid))
