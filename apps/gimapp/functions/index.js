@@ -223,11 +223,9 @@ exports.approveClientRequest = onCall(options, async (request) => {
     ]);
     const team = teamSnap.data();
     const gymData = gymSnap.data();
-    const planExpiry = gymData?.planExpiresAt;
-    const activeGold = gymData?.plan === 'gold' && (!planExpiry || planExpiry.toMillis() > Date.now());
     const canApprove = team?.role === 'owner' ||
       (!team?.permissions && team?.role === 'complete') ||
-      (activeGold && team?.permissions?.approveRequests === true);
+      team?.permissions?.approveRequests === true;
     if (!teamSnap.exists || team.active !== true || !canApprove) {
       throw new HttpsError('permission-denied', 'Tu cuenta no tiene permiso para aprobar solicitudes.');
     }
