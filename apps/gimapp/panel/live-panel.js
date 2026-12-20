@@ -37,7 +37,6 @@ function effectivePlan(gym) {
   if (['pro', 'gold'].includes(gym?.plan) && expiry !== null && expiry <= Date.now()) return 'free';
   return String(gym?.plan || 'free').toLowerCase();
 }
-function hasPaidPlan(gym) { return true; }
 function can(permission) {
   if (membership.role === 'owner') return true;
   if (membership.permissions && typeof membership.permissions === 'object') {
@@ -129,7 +128,7 @@ async function load() {
   state.catalog = catalog;
   const [requests, cash, team, polls] = await Promise.all([
     (can('viewRequests') || can('approveRequests')) ? getPendingRequests(membership.gymId) : Promise.resolve([]),
-    can('manageCash') && hasPaidPlan(gym) ? getCashEntries(membership.gymId) : Promise.resolve([]),
+    can('manageCash') ? getCashEntries(membership.gymId) : Promise.resolve([]),
     membership.role === 'owner' ? listTeam(membership.gymId) : Promise.resolve({ members: [], invitations: [], plan: effectivePlan(gym) }),
     can('viewSchedule') ? getSchedulePollsWithResults(membership.gymId).catch(() => []) : Promise.resolve([]),
   ]);
@@ -275,7 +274,7 @@ function datePage() {
     const turnPublished = state.catalog.published === true && (state.catalog.turnIds || []).includes(turn.id);
     const slots = manageClientTurns && turnPublished && vacancies > 0 ? Array.from({ length: vacancies }, (_, index) => '<button class="vacant-slot" type="button" data-action="assign-from-turn" data-turn="' + esc(turn.id) + '" data-slot="' + (index + 1) + '"><span class="vacant-slot-mark">＋</span><span>Vacante ' + (index + 1) + '</span><small>Asignar cliente</small></button>').join('') : '';
     const vacancyMessage = !manageClientTurns
-      ? '<p class="small muted">La gestión de asignaciones está disponible en PRO y GOLD.</p>'
+      ? '<p class="small muted">Tu cuenta no tiene permiso para administrar las asignaciones.</p>'
       : !turnPublished
         ? '<p class="small muted">Publicá el catálogo para asignar clientes a este turno.</p>'
         : vacancies > 0
@@ -384,18 +383,8 @@ function teamPage() {
   const invitations = state.team.invitations || [];
   const accountCount = members.filter(member => member.active).length + invitations.length;
   const atProLimit = plan === 'pro' && accountCount >= 3;
-  if (false) {
-    const linkedMembers = members.filter(member => member.role !== 'owner' && member.active).map(member =>
-      `<div class="team-invitation-row"><div><b>${esc(member.name || 'Empleado')}</b><p class="small muted">${esc(member.email || '')} · Acceso bloqueado por plan</p></div><button class="button small danger" data-action="deactivate-team-member" data-uid="${esc(member.uid)}">Desactivar cuenta</button></div>`).join('');
-    const pendingInvites = invitations.map(invite =>
-      `<div class="team-invitation-row"><div><b>${esc(invite.email)}</b><p class="small muted">Invitación pendiente</p></div><button class="button small danger" data-action="revoke-team-invitation" data-id="${esc(invite.id)}">Revocar</button></div>`).join('');
-    return `${heading('Equipo', 'Sumá profesionales y organizá sus horarios y permisos.')}
-      <section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">El plan Gratis incluye una sola cuenta: la del dueño. Pro permite hasta 3 cuentas en total; Gold permite usuarios internos ilimitados y permisos avanzados.</p><button class="button primary" data-page="planes">Conocer planes</button></section>
-      <section class="card"><h2>Cuentas vinculadas</h2><p class="small muted">Los empleados no pueden ingresar mientras el gimnasio esté en Gratis. Podés desactivar las cuentas sobrantes; sus datos y registros históricos se conservan.</p>${linkedMembers || '<p class="small muted">No hay empleados activos.</p>'}${pendingInvites}</section>`;
-  }
   const permissionInputs = (selected = {}, prefix = 'new') => teamPermissionLabels.map(([key, label]) => {
-    const disabled = false;
-    return `<label class="team-check ${disabled ? 'disabled' : ''}"><input type="checkbox" ${selected[key] === true && !disabled ? 'checked' : ''} data-permission="${key}" ${prefix === 'new' ? 'data-new-permission' : ''} ${disabled ? 'disabled' : ''}><span>${label}${disabled ? ' · Gold' : ''}</span></label>`;
+    return `<label class="team-check"><input type="checkbox" ${selected[key] === true ? 'checked' : ''} data-permission="${key}" ${prefix === 'new' ? 'data-new-permission' : ''}><span>${label}</span></label>`;
   }).join('');
   const turnInputs = (selected = [], prefix = 'new') => (state.catalog.turns || []).map(turn =>
     `<label class="team-check"><input type="checkbox" value="${esc(turn.id)}" ${selected.includes(turn.id) ? 'checked' : ''} data-turn="${esc(turn.id)}" ${prefix === 'new' ? 'data-new-turn' : ''}><span>${esc(turn.day)} · ${esc(turn.start)} · ${esc(turn.discipline)}</span></label>`
