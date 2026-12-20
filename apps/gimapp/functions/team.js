@@ -42,15 +42,6 @@ async function ownerContext(tx, gymId, uid) {
   }
   return { gymRef, gym: gymSnap.data(), ownerRef };
 }
-async function countReservedSeats(tx, gymRef) {
-  const [members, invitations] = await Promise.all([
-    tx.get(gymRef.collection('team').where('active', '==', true)),
-    tx.get(gymRef.collection('teamInvitations').where('status', '==', 'pending')),
-  ]);
-  const now = Date.now();
-  const pending = invitations.docs.filter(item => item.data().expiresAt?.toMillis?.() > now);
-  return members.size + pending.length;
-}
 function validateTurns(gym, turnIds, fallbackTurns = []) {
   if (!Array.isArray(turnIds) || turnIds.length > 100 ||
       turnIds.some(id => !validId(id))) {
