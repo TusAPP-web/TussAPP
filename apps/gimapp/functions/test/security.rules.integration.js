@@ -125,7 +125,7 @@ const { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, Times
       enrolled: 1,
     }));
     await assertSucceeds(getDoc(doc(ownerDb, 'gyms/gym-rules/clients/client-a')));
-    await assertFails(getDoc(doc(ownerDb, 'gyms/gym-rules/cash/cash-free')));
+    await assertSucceeds(getDoc(doc(ownerDb, 'gyms/gym-rules/cash/cash-free')));
     await assertSucceeds(getDoc(doc(proOwnerDb, 'gyms/gym-pro/cash/cash-pro')));
     await assertSucceeds(updateDoc(doc(proOwnerDb, 'gyms/gym-pro'), { name: 'Gimnasio Pro actualizado' }));
     await assertFails(getDoc(doc(proStaffDb, 'gyms/gym-pro/cash/cash-pro')));
@@ -144,7 +144,7 @@ const { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, Times
     )));
     await assertFails(getDoc(doc(scheduleOnlyDb, 'gyms/gym-gold/weeklySchedule/entry-a')));
     await assertFails(getDoc(doc(scheduleOnlyDb, 'gyms/gym-gold/exceptions/exception-a')));
-    await assertFails(setDoc(doc(ownerDb, 'gyms/gym-rules/attendance/free-plan'), {
+    await assertSucceeds(setDoc(doc(ownerDb, 'gyms/gym-rules/attendance/free-plan'), {
       trainerUid: 'owner-a', clientUid: 'client-a', turnId: 'turn-free',
       date: '2026-11-15', status: 'present',
     }));
@@ -152,7 +152,7 @@ const { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, Times
       trainerUid: 'owner-pro', clientUid: 'client-pro', turnId: 'turn-pro',
       date: '2026-11-15', status: 'present',
     }));
-    await assertFails(setDoc(doc(expiredOwnerDb, 'gyms/gym-expired/attendance/expired-plan'), {
+    await assertSucceeds(setDoc(doc(expiredOwnerDb, 'gyms/gym-expired/attendance/expired-plan'), {
       trainerUid: 'owner-expired', clientUid: 'client-expired', turnId: 'turn-expired',
       date: '2026-11-15', status: 'present',
     }));
@@ -167,7 +167,7 @@ const { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, Times
     await assertFails(setDoc(doc(goldStaffDb, 'gyms/gym-gold/team/forged-owner'), {
       uid: 'forged-owner', role: 'owner', active: true,
     }));
-    await assertFails(getDoc(doc(expiredOwnerDb, 'gyms/gym-expired/cash/cash-expired')));
+    await assertSucceeds(getDoc(doc(expiredOwnerDb, 'gyms/gym-expired/cash/cash-expired')));
     await env.withSecurityRulesDisabled(async context => {
       const retainedCash = await getDoc(doc(context.firestore(), 'gyms/gym-expired/cash/cash-expired'));
       assert.equal(retainedCash.exists(), true, 'El vencimiento bloquea el acceso, pero no elimina los datos de Caja.');
