@@ -30,7 +30,6 @@ const teamPermissionLabels = [
   ['manageCash', 'Usar Caja'],
   ['manageCatalog', 'Administrar catálogo'],
 ];
-const goldOnlyPermissions = new Set(['approveRequests', 'manageSchedule', 'manageClients', 'manageCatalog']);
 function effectivePlan(gym) {
   const expiry = gym?.planExpiresAt?.toDate ? gym.planExpiresAt.toDate().getTime()
     : gym?.planExpiresAt ? new Date(gym.planExpiresAt).getTime() : null;
@@ -253,7 +252,7 @@ function clientsPage() {
       <div class="client-card-contact">${whatsappEnabled() && phone ? whatsappButton(phone, phone) : `<span class="client-phone">${esc(phone || "Teléfono no registrado")}</span>`}</div>
     </article>`;
   }).join("");
-  return `${heading("Clientes", "Tocá el cliente para abrir su ficha. En Pro y Gold, el teléfono permite escribirle por WhatsApp.")}
+  return `${heading("Clientes", "Tocá el cliente para abrir su ficha. El teléfono permite escribirle por WhatsApp.")}
     <section class="card client-list-card">${cards ? `<div class="client-list">${cards}</div>` : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
 }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return visibleTurns().filter(turn => turn.day === day); }
@@ -382,7 +381,6 @@ function teamPage() {
   const members = state.team.members || [];
   const invitations = state.team.invitations || [];
   const accountCount = members.filter(member => member.active).length + invitations.length;
-  const atProLimit = plan === 'pro' && accountCount >= 3;
   const permissionInputs = (selected = {}, prefix = 'new') => teamPermissionLabels.map(([key, label]) => {
     return `<label class="team-check"><input type="checkbox" ${selected[key] === true ? 'checked' : ''} data-permission="${key}" ${prefix === 'new' ? 'data-new-permission' : ''}><span>${label}</span></label>`;
   }).join('');
@@ -408,7 +406,7 @@ function teamPage() {
   return `${heading('Equipo', 'Invitá empleados, asignales horarios y definí qué pueden hacer.')}
     <section class="card">
       <div class="card-head"><h2>Uso de cuentas</h2><span class="status">${plan.toUpperCase()}</span></div>
-      <p class="muted">${plan === 'pro' ? accountCount + ' de 3 cuentas ocupadas. El límite incluye al dueño y las invitaciones pendientes.' : accountCount + ' cuentas ocupadas. Gold no tiene límite de usuarios internos.'}</p>
+      <p class="muted">${accountCount} cuentas ocupadas. Durante el desarrollo no se aplican límites comerciales.</p>
     </section>
     <section class="card team-invite-card">
       <div class="card-head"><h2>Invitar a un empleado</h2></div>
@@ -417,7 +415,7 @@ function teamPage() {
       <div class="section-label">Permisos que tendrá</div><div class="team-check-grid" data-team-new-permissions>${permissionInputs({}, 'new')}</div>
       <div class="section-label">Horarios que tendrá asignados</div><div class="team-check-grid" data-team-new-turns>${turnInputs([], 'new')}</div>
       <p class="small muted">La invitación vence en 7 días. El empleado debe ingresar con el correo indicado y verificarlo. Después podés copiarle el enlace para que complete el alta.</p>
-      ${atProLimit ? '<p class="small muted">Llegaste al límite de 3 cuentas del plan Pro. Para sumar otra persona, desactivá una cuenta o pasá a Gold.</p>' : ''}<button class="button primary" data-action="create-team-invitation" ${atProLimit ? 'disabled' : ''}>Crear invitación</button>
+      <button class="button primary" data-action="create-team-invitation">Crear invitación</button>
     </section>
     <section class="card">
       <div class="card-head"><h2>Invitaciones pendientes</h2><span class="status">${invitations.length}</span></div>
