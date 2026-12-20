@@ -263,7 +263,7 @@ function clientsPage() {
 }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return visibleTurns().filter(turn => turn.day === day); }
 function datePage() {
-  if (!hasPaidPlan(state.gym)) return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'La gestión de turnos desde el calendario está incluida en Pro y Gold.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">En FREE podés asignar un horario desde la ficha del cliente. La asignación desde el calendario se habilita con Pro o Gold.</p><button class="button primary" data-page="planes">Consultar plan</button></section>`;
+  if (!hasPaidPlan(state.gym) && membership.role !== 'owner') return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'La gestión de turnos desde el calendario está incluida en Pro y Gold.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">En FREE podés asignar un horario desde la ficha del cliente. La asignación desde el calendario se habilita con Pro o Gold.</p><button class="button primary" data-page="planes">Consultar plan</button></section>`;
   const manageClientTurns = clientTurnManagementEnabled();
   const turns = turnsForDate(selectedDate);
   const title = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate);
