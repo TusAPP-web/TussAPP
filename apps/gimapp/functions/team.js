@@ -42,7 +42,6 @@ async function ownerContext(tx, gymId, uid) {
   }
   return { gymRef, gym: gymSnap.data(), ownerRef };
 }
-function planIsActive(gym) { return true; }
 async function countReservedSeats(tx, gymRef) {
   const [members, invitations] = await Promise.all([
     tx.get(gymRef.collection('team').where('active', '==', true)),
@@ -52,7 +51,6 @@ async function countReservedSeats(tx, gymRef) {
   const pending = invitations.docs.filter(item => item.data().expiresAt?.toMillis?.() > now);
   return members.size + pending.length;
 }
-function validatePlanPermissions(gym, permissions) { return permissions; }
 function validateTurns(gym, turnIds, fallbackTurns = []) {
   if (!Array.isArray(turnIds) || turnIds.length > 100 ||
       turnIds.some(id => !validId(id))) {
@@ -92,10 +90,7 @@ exports.getGymWorkspace = onCall(options, async request => {
   }
   const gym = gymSnap.data();
   const member = memberSnap.data();
-  if (member.role !== 'owner' && !planIsActive(gym)) {
-    throw new HttpsError('permission-denied', 'El acceso de empleados requiere un plan Pro o Gold activo.');
-  }
-  const catalog = catalogSnap.exists ? catalogSnap.data() : {};
+    const catalog = catalogSnap.exists ? catalogSnap.data() : {};
   const canViewSchedule = ['viewSchedule', 'takeAttendance', 'manageSchedule', 'manageCatalog']
     .some(permission => memberHasPermission(member, gym, permission));
   const canManageAllTurns = member.role === 'owner' ||
@@ -183,15 +178,10 @@ exports.createTeamInvitation = onCall(options, async request => {
   return db.runTransaction(async tx => {
     const { gym } = await ownerContext(tx, gymId, uid);
     if (gym.status !== 'active') throw new HttpsError('failed-precondition', 'El gimnasio no está activo.');
-    if (!planIsActive(gym)) {
-      throw new HttpsError('failed-precondition', 'La gestión de empleados requiere un plan Pro o Gold activo.');
-    }
-    validatePlanPermissions(gym, permissions);
     const catalogSnap = await tx.get(db.doc('publicCatalog/' + gymId));
     const fallbackTurns = catalogSnap.exists && Array.isArray(catalogSnap.data().turns) ? catalogSnap.data().turns : [];
     const turnIds = validateTurns(gym, request.data?.assignedTurnIds || [], fallbackTurns);
-    const [seats, duplicate, existingMembers] = await Promise.all([
-      Promise.resolve(0),
+    const [duplicate, existingMembers] = await Promise.all([
       tx.get(gymRef.collection('teamInvitations').where('email', '==', email)),
       tx.get(gymRef.collection('team').where('email', '==', email)),
     ]);
@@ -240,10 +230,6 @@ exports.acceptTeamInvitation = onCall(options, async request => {
     if (invite.email !== email) {
       throw new HttpsError('permission-denied', 'La invitación fue enviada a otro correo electrónico.');
     }
-    if (!planIsActive(gym)) {
-      throw new HttpsError('failed-precondition', 'El plan Pro o Gold del gimnasio no está activo.');
-    }
-    validatePlanPermissions(gym, invite.permissions || {});
     if (memberSnap.exists && memberSnap.data().active === true) {
       throw new HttpsError('already-exists', 'Esta cuenta ya forma parte del equipo.');
     }
@@ -253,7 +239,6 @@ exports.acceptTeamInvitation = onCall(options, async request => {
     if (userSnap.exists && userSnap.data().currentGymId && userSnap.data().currentGymId !== gymId) {
       throw new HttpsError('failed-precondition', 'Esta cuenta ya está vinculada a otro gimnasio.');
     }
-    const seats = gym.plan === 'pro' ? await countReservedSeats(tx, gymRef) : 0;
     const fallbackTurns = catalogSnap.exists && Array.isArray(catalogSnap.data().turns) ? catalogSnap.data().turns : [];
     const assignedTurnIds = validateTurns(gym, invite.assignedTurnIds || [], fallbackTurns);
     tx.set(memberRef, {
@@ -291,8 +276,6 @@ exports.updateTeamMember = onCall(options, async request => {
   return db.runTransaction(async tx => {
     const { gym } = await ownerContext(tx, gymId, request.auth.uid);
     if (gym.status !== 'active') throw new HttpsError('failed-precondition', 'El gimnasio no está activo.');
-    if (!planIsActive(gym)) throw new HttpsError('failed-precondition', 'La gestión del equipo requiere Pro o Gold activo.');
-    validatePlanPermissions(gym, permissions);
     const [memberSnap, catalogSnap] = await Promise.all([
       tx.get(memberRef), tx.get(db.doc('publicCatalog/' + gymId)),
     ]);
@@ -406,9 +389,6 @@ exports.getClientProfile = onCall(options, async request => {
   }
   const gym = gymSnap.data();
   const member = memberSnap.data();
-  if (member.role !== 'owner' && !planIsActive(gym)) {
-    throw new HttpsError('permission-denied', 'El acceso de empleados requiere un plan Pro o Gold activo.');
-  }
   const canViewProfile = member.role === 'owner' ||
     memberHasPermission(member, gym, 'viewClients') ||
     memberHasPermission(member, gym, 'manageClients');
@@ -426,7 +406,7 @@ exports.getClientProfile = onCall(options, async request => {
   const attendanceAdministrator = member.role === 'owner' ||
     (!member.permissions && ['complete', 'intermediate'].includes(member.role));
   const attendanceAllowed = member.role === 'owner' ||
-    (planIsActive(gym) && memberHasPermission(member, gym, 'takeAttendance'));
+    memberHasPermission(member, gym, 'takeAttendance');
   let attendanceHistory = [];
   if (attendanceAllowed) {
     const snapshot = await db.collection('gyms/' + gymId + '/attendance')
