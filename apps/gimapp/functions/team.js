@@ -42,11 +42,7 @@ async function ownerContext(tx, gymId, uid) {
   }
   return { gymRef, gym: gymSnap.data(), ownerRef };
 }
-function planIsActive(gym) {
-  if (!['pro', 'gold'].includes(gym.plan || 'free')) return false;
-  const expiry = gym.planExpiresAt;
-  return !expiry || expiry.toMillis() > Date.now();
-}
+function planIsActive(gym) { return true; }
 async function countReservedSeats(tx, gymRef) {
   const [members, invitations] = await Promise.all([
     tx.get(gymRef.collection('team').where('active', '==', true)),
@@ -56,15 +52,7 @@ async function countReservedSeats(tx, gymRef) {
   const pending = invitations.docs.filter(item => item.data().expiresAt?.toMillis?.() > now);
   return members.size + pending.length;
 }
-function validatePlanPermissions(gym, permissions) {
-  if (gym.plan === 'pro') {
-    const proKeys = ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance', 'manageCash'];
-    if (Object.keys(permissions).some(key => permissions[key] && !proKeys.includes(key))) {
-      throw new HttpsError('failed-precondition', 'Los permisos avanzados están disponibles en Gold.');
-    }
-  }
-  return permissions;
-}
+function validatePlanPermissions(gym, permissions) { return permissions; }
 function validateTurns(gym, turnIds, fallbackTurns = []) {
   if (!Array.isArray(turnIds) || turnIds.length > 100 ||
       turnIds.some(id => !validId(id))) {
@@ -82,9 +70,6 @@ function validateTurns(gym, turnIds, fallbackTurns = []) {
 function memberHasPermission(member, gym, permission) {
   if (member.role === 'owner') return true;
   if (!member.permissions && member.role === 'complete') return true;
-  const goldOnly = ['approveRequests', 'manageSchedule', 'manageClients', 'manageCatalog'];
-  if (goldOnly.includes(permission) && !(gym.plan === 'gold' &&
-      (!gym.planExpiresAt || gym.planExpiresAt.toMillis() > Date.now()))) return false;
   if (member.permissions) return member.permissions[permission] === true;
   if (member.role === 'intermediate') {
     return ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance'].includes(permission);
@@ -206,7 +191,7 @@ exports.createTeamInvitation = onCall(options, async request => {
     const fallbackTurns = catalogSnap.exists && Array.isArray(catalogSnap.data().turns) ? catalogSnap.data().turns : [];
     const turnIds = validateTurns(gym, request.data?.assignedTurnIds || [], fallbackTurns);
     const [seats, duplicate, existingMembers] = await Promise.all([
-      gym.plan === 'pro' ? countReservedSeats(tx, gymRef) : Promise.resolve(0),
+      Promise.resolve(0),
       tx.get(gymRef.collection('teamInvitations').where('email', '==', email)),
       tx.get(gymRef.collection('team').where('email', '==', email)),
     ]);
@@ -215,13 +200,6 @@ exports.createTeamInvitation = onCall(options, async request => {
     }
     if (duplicate.docs.some(item => item.data().status === 'pending' && item.data().expiresAt?.toMillis?.() > Date.now())) {
       throw new HttpsError('already-exists', 'Ya hay una invitación pendiente para ese correo.');
-    }
-    if (gym.plan === 'pro' && seats >= 3) {
-      throw new HttpsError('resource-exhausted', 'El plan Pro permite hasta 3 cuentas en total, incluido el dueño. Revocá una invitación o cambiá a Gold.');
-    }
-    // Serializa reservas concurrentes: todas las invitaciones Pro modifican el mismo documento del gimnasio.
-    if (gym.plan === 'pro') {
-      tx.update(gymRef, { teamSeatRevision: (Number(gym.teamSeatRevision) || 0) + 1 });
     }
     tx.create(invitationRef, {
       email, name, role: 'staff', permissions, assignedTurnIds: turnIds,
@@ -276,13 +254,6 @@ exports.acceptTeamInvitation = onCall(options, async request => {
       throw new HttpsError('failed-precondition', 'Esta cuenta ya está vinculada a otro gimnasio.');
     }
     const seats = gym.plan === 'pro' ? await countReservedSeats(tx, gymRef) : 0;
-    if (gym.plan === 'pro' && seats > 3) {
-      throw new HttpsError('resource-exhausted', 'Se alcanzó el máximo de 3 cuentas del plan Pro.');
-    }
-    // La aceptación también reserva el cupo bajo el mismo bloqueo transaccional que las invitaciones.
-    if (gym.plan === 'pro') {
-      tx.update(gymRef, { teamSeatRevision: (Number(gym.teamSeatRevision) || 0) + 1 });
-    }
     const fallbackTurns = catalogSnap.exists && Array.isArray(catalogSnap.data().turns) ? catalogSnap.data().turns : [];
     const assignedTurnIds = validateTurns(gym, invite.assignedTurnIds || [], fallbackTurns);
     tx.set(memberRef, {
