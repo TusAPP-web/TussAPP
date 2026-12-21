@@ -30,18 +30,15 @@ const teamPermissionLabels = [
   ['manageCash', 'Usar Caja'],
   ['manageCatalog', 'Administrar catálogo'],
 ];
-const goldOnlyPermissions = new Set(['approveRequests', 'manageSchedule', 'manageClients', 'manageCatalog']);
 function effectivePlan(gym) {
   const expiry = gym?.planExpiresAt?.toDate ? gym.planExpiresAt.toDate().getTime()
     : gym?.planExpiresAt ? new Date(gym.planExpiresAt).getTime() : null;
   if (['pro', 'gold'].includes(gym?.plan) && expiry !== null && expiry <= Date.now()) return 'free';
   return String(gym?.plan || 'free').toLowerCase();
 }
-function hasPaidPlan(gym) { return ['pro', 'gold'].includes(effectivePlan(gym)); }
 function can(permission) {
   if (membership.role === 'owner') return true;
   if (membership.permissions && typeof membership.permissions === 'object') {
-    if (goldOnlyPermissions.has(permission) && effectivePlan(state.gym) !== 'gold') return false;
     return membership.permissions[permission] === true;
   }
   if (membership.role === 'complete') return true;
@@ -58,10 +55,7 @@ function visibleTurns() {
 }
 function whatsappEnabled() {
   const plans = [state.gym?.plan, state.gym?.planId, state.gym?.subscriptionPlan, membership?.plan, membership?.planId, membership?.subscriptionPlan];
-  return plans.some(value => {
-    const plan = String(value || "").trim().toLowerCase().replace(/[^a-z]/g, "");
-    return plan.includes("pro") || plan.includes("gold");
-  });
+  return true;
 }
 function clientTurnManagementEnabled() {
   return can('manageClients');
@@ -133,7 +127,7 @@ async function load() {
   state.catalog = catalog;
   const [requests, cash, team, polls] = await Promise.all([
     (can('viewRequests') || can('approveRequests')) ? getPendingRequests(membership.gymId) : Promise.resolve([]),
-    can('manageCash') && hasPaidPlan(gym) ? getCashEntries(membership.gymId) : Promise.resolve([]),
+    can('manageCash') ? getCashEntries(membership.gymId) : Promise.resolve([]),
     membership.role === 'owner' ? listTeam(membership.gymId) : Promise.resolve({ members: [], invitations: [], plan: effectivePlan(gym) }),
     can('viewSchedule') ? getSchedulePollsWithResults(membership.gymId).catch(() => []) : Promise.resolve([]),
   ]);
@@ -154,7 +148,7 @@ async function load() {
     if (item) item.hidden = !visible;
   });
   const cashNav = nav.querySelector('[data-page="caja"]');
-  if (cashNav) cashNav.classList.toggle('locked', canManageGym() && !hasPaidPlan(gym));
+  if (cashNav) cashNav.classList.remove('locked');
   const badge = document.querySelector('#request-badge');
   if (badge) { badge.hidden = requests.length === 0; badge.textContent = requests.length || ''; }
 }
@@ -258,12 +252,11 @@ function clientsPage() {
       <div class="client-card-contact">${whatsappEnabled() && phone ? whatsappButton(phone, phone) : `<span class="client-phone">${esc(phone || "Teléfono no registrado")}</span>`}</div>
     </article>`;
   }).join("");
-  return `${heading("Clientes", "Tocá el cliente para abrir su ficha. En Pro y Gold, el teléfono permite escribirle por WhatsApp.")}
+  return `${heading("Clientes", "Tocá el cliente para abrir su ficha. El teléfono permite escribirle por WhatsApp.")}
     <section class="card client-list-card">${cards ? `<div class="client-list">${cards}</div>` : '<div class="empty"><strong>Aún no hay clientes activos</strong>Las altas aprobadas aparecerán aquí.</div>'}</section>`;
 }
 function turnsForDate(date) { const day = weekDays[date.getDay()]; return visibleTurns().filter(turn => turn.day === day); }
 function datePage() {
-  if (!hasPaidPlan(state.gym)) return `${heading(new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate), 'La gestión de turnos desde el calendario está incluida en Pro y Gold.', '<button class="button" data-page="inicio">← Volver</button>')}<section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">En FREE podés asignar un horario desde la ficha del cliente. La asignación desde el calendario se habilita con Pro o Gold.</p><button class="button primary" data-page="planes">Consultar plan</button></section>`;
   const manageClientTurns = clientTurnManagementEnabled();
   const turns = turnsForDate(selectedDate);
   const title = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(selectedDate);
@@ -280,7 +273,7 @@ function datePage() {
     const turnPublished = state.catalog.published === true && (state.catalog.turnIds || []).includes(turn.id);
     const slots = manageClientTurns && turnPublished && vacancies > 0 ? Array.from({ length: vacancies }, (_, index) => '<button class="vacant-slot" type="button" data-action="assign-from-turn" data-turn="' + esc(turn.id) + '" data-slot="' + (index + 1) + '"><span class="vacant-slot-mark">＋</span><span>Vacante ' + (index + 1) + '</span><small>Asignar cliente</small></button>').join('') : '';
     const vacancyMessage = !manageClientTurns
-      ? '<p class="small muted">La gestión de asignaciones está disponible en PRO y GOLD.</p>'
+      ? '<p class="small muted">Tu cuenta no tiene permiso para administrar las asignaciones.</p>'
       : !turnPublished
         ? '<p class="small muted">Publicá el catálogo para asignar clientes a este turno.</p>'
         : vacancies > 0
@@ -291,7 +284,6 @@ function datePage() {
   return heading(title, 'Tocá un turno para ver sus clientes y vacantes. Los nombres permanecen ocultos hasta abrirlo.', '<button class="button" data-page="inicio">← Volver</button>') + '<section class="card">' + (turns.length ? cards : '<div class="empty"><strong>No hay turnos configurados para este día</strong>Agregalos desde Configuración.</div>') + '</section>';
 }
 function cashPage() {
-  if (!hasPaidPlan(state.gym)) return `${heading('Caja monetaria', 'Herramienta incluida en los planes Pro y Gold.')}<section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">Los movimientos de Caja se conservan. Para consultarlos o registrarlos, el gimnasio necesita un plan Pro o Gold activo.</p><button class="button primary" data-page="planes">Consultar plan</button></section>`;
   if (!can('manageCash')) return `${heading('Caja monetaria', 'Tu cuenta no tiene permiso para consultar la Caja.')}<section class="card"><p class="muted">Consultá con el dueño del gimnasio.</p></section>`;
  const rows = state.cash.map(entry => `<tr><td>${esc(entry.date)}</td><td>${esc(entry.category)}</td><td>${esc(entry.note || '—')}</td><td><span class="status ${entry.type === 'expense' ? 'absent' : ''}">${entry.type === 'income' ? 'Ingreso' : 'Egreso'}</span></td><td>${money.format(entry.amount)}</td></tr>`).join(''); const income = state.cash.filter(entry => entry.type === 'income').reduce((sum, entry) => sum + Number(entry.amount), 0); const expense = state.cash.filter(entry => entry.type === 'expense').reduce((sum, entry) => sum + Number(entry.amount), 0); return `${heading('Caja monetaria', 'Ingresos y egresos manuales, categorías y balance.', '<button class="button primary" data-action="new-cash">＋ Registrar movimiento</button>')}<section class="card"><div class="grid three"><div class="stat-card"><div><span class="muted small">Ingresos</span><div class="stat-value">${money.format(income)}</div></div></div><div class="stat-card"><div><span class="muted small">Egresos</span><div class="stat-value">${money.format(expense)}</div></div></div><div class="stat-card"><div><span class="muted small">Balance</span><div class="stat-value">${money.format(income - expense)}</div></div></div></div><div class="section-label">Movimientos</div>${rows ? table(rows, ['Fecha', 'Categoría', 'Detalle', 'Tipo', 'Importe']) : '<div class="empty"><strong>Sin movimientos</strong>Registrá un ingreso o egreso manual.</div>'}</section>`; }
 function scheduleRowHtml(turn = {}) {
@@ -389,19 +381,8 @@ function teamPage() {
   const members = state.team.members || [];
   const invitations = state.team.invitations || [];
   const accountCount = members.filter(member => member.active).length + invitations.length;
-  const atProLimit = plan === 'pro' && accountCount >= 3;
-  if (!['pro', 'gold'].includes(plan)) {
-    const linkedMembers = members.filter(member => member.role !== 'owner' && member.active).map(member =>
-      `<div class="team-invitation-row"><div><b>${esc(member.name || 'Empleado')}</b><p class="small muted">${esc(member.email || '')} · Acceso bloqueado por plan</p></div><button class="button small danger" data-action="deactivate-team-member" data-uid="${esc(member.uid)}">Desactivar cuenta</button></div>`).join('');
-    const pendingInvites = invitations.map(invite =>
-      `<div class="team-invitation-row"><div><b>${esc(invite.email)}</b><p class="small muted">Invitación pendiente</p></div><button class="button small danger" data-action="revoke-team-invitation" data-id="${esc(invite.id)}">Revocar</button></div>`).join('');
-    return `${heading('Equipo', 'Sumá profesionales y organizá sus horarios y permisos.')}
-      <section class="card locked-feature"><div class="locked-feature-icon">🔒</div><h2>Disponible en Pro y Gold</h2><p class="muted">El plan Gratis incluye una sola cuenta: la del dueño. Pro permite hasta 3 cuentas en total; Gold permite usuarios internos ilimitados y permisos avanzados.</p><button class="button primary" data-page="planes">Conocer planes</button></section>
-      <section class="card"><h2>Cuentas vinculadas</h2><p class="small muted">Los empleados no pueden ingresar mientras el gimnasio esté en Gratis. Podés desactivar las cuentas sobrantes; sus datos y registros históricos se conservan.</p>${linkedMembers || '<p class="small muted">No hay empleados activos.</p>'}${pendingInvites}</section>`;
-  }
   const permissionInputs = (selected = {}, prefix = 'new') => teamPermissionLabels.map(([key, label]) => {
-    const disabled = plan !== 'gold' && goldOnlyPermissions.has(key);
-    return `<label class="team-check ${disabled ? 'disabled' : ''}"><input type="checkbox" ${selected[key] === true && !disabled ? 'checked' : ''} data-permission="${key}" ${prefix === 'new' ? 'data-new-permission' : ''} ${disabled ? 'disabled' : ''}><span>${label}${disabled ? ' · Gold' : ''}</span></label>`;
+    return `<label class="team-check"><input type="checkbox" ${selected[key] === true ? 'checked' : ''} data-permission="${key}" ${prefix === 'new' ? 'data-new-permission' : ''}><span>${label}</span></label>`;
   }).join('');
   const turnInputs = (selected = [], prefix = 'new') => (state.catalog.turns || []).map(turn =>
     `<label class="team-check"><input type="checkbox" value="${esc(turn.id)}" ${selected.includes(turn.id) ? 'checked' : ''} data-turn="${esc(turn.id)}" ${prefix === 'new' ? 'data-new-turn' : ''}><span>${esc(turn.day)} · ${esc(turn.start)} · ${esc(turn.discipline)}</span></label>`
@@ -425,7 +406,7 @@ function teamPage() {
   return `${heading('Equipo', 'Invitá empleados, asignales horarios y definí qué pueden hacer.')}
     <section class="card">
       <div class="card-head"><h2>Uso de cuentas</h2><span class="status">${plan.toUpperCase()}</span></div>
-      <p class="muted">${plan === 'pro' ? accountCount + ' de 3 cuentas ocupadas. El límite incluye al dueño y las invitaciones pendientes.' : accountCount + ' cuentas ocupadas. Gold no tiene límite de usuarios internos.'}</p>
+      <p class="muted">${accountCount} cuentas ocupadas. Durante el desarrollo no se aplican límites comerciales.</p>
     </section>
     <section class="card team-invite-card">
       <div class="card-head"><h2>Invitar a un empleado</h2></div>
@@ -434,7 +415,7 @@ function teamPage() {
       <div class="section-label">Permisos que tendrá</div><div class="team-check-grid" data-team-new-permissions>${permissionInputs({}, 'new')}</div>
       <div class="section-label">Horarios que tendrá asignados</div><div class="team-check-grid" data-team-new-turns>${turnInputs([], 'new')}</div>
       <p class="small muted">La invitación vence en 7 días. El empleado debe ingresar con el correo indicado y verificarlo. Después podés copiarle el enlace para que complete el alta.</p>
-      ${atProLimit ? '<p class="small muted">Llegaste al límite de 3 cuentas del plan Pro. Para sumar otra persona, desactivá una cuenta o pasá a Gold.</p>' : ''}<button class="button primary" data-action="create-team-invitation" ${atProLimit ? 'disabled' : ''}>Crear invitación</button>
+      <button class="button primary" data-action="create-team-invitation">Crear invitación</button>
     </section>
     <section class="card">
       <div class="card-head"><h2>Invitaciones pendientes</h2><span class="status">${invitations.length}</span></div>
@@ -613,7 +594,7 @@ document.addEventListener('click', async event => {
   }
   if (action === 'toggle-turn') { expandedTurnId = expandedTurnId === button.dataset.turn ? null : button.dataset.turn; render(); return; }
   if (action === 'assign-from-turn') {
-    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
+    if (!clientTurnManagementEnabled()) { toast('Tu cuenta no tiene permiso para administrar los turnos de clientes.'); return; }
     const turnId = button.dataset.turn;
     const eligible = state.clients.filter(client => isActiveClient(client) && !(client.assignedTurnIds || []).includes(turnId));
     if (!eligible.length) { toast('No hay clientes activos disponibles para asignar a este turno.'); return; }
@@ -622,7 +603,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'confirm-assign-client') {
-    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
+    if (!clientTurnManagementEnabled()) { toast('Tu cuenta no tiene permiso para administrar los turnos de clientes.'); return; }
     const clientUid = document.querySelector('#assignment-client')?.value;
     if (!clientUid) { toast('Elegí un cliente.'); return; }
     button.disabled = true;
@@ -632,7 +613,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'move-client-turn') {
-    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
+    if (!clientTurnManagementEnabled()) { toast('Tu cuenta no tiene permiso para administrar los turnos de clientes.'); return; }
     const clientUid = button.dataset.client, fromTurnId = button.dataset.turn;
     const publishedTurnIds = new Set(state.catalog.published === true ? (state.catalog.turnIds || []) : []);
     const choices = state.catalog.turns.filter(turn => turn.id !== fromTurnId
@@ -644,7 +625,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'confirm-change-client-turn') {
-    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
+    if (!clientTurnManagementEnabled()) { toast('Tu cuenta no tiene permiso para administrar los turnos de clientes.'); return; }
     const toTurnId = document.querySelector('#change-turn-target')?.value;
     if (!toTurnId) { toast('Elegí el turno destino.'); return; }
     button.disabled = true;
@@ -654,7 +635,7 @@ document.addEventListener('click', async event => {
     return;
   }
   if (action === 'remove-client-turn') {
-    if (!clientTurnManagementEnabled()) { toast('La administración de turnos de clientes está disponible en PRO y GOLD.'); return; }
+    if (!clientTurnManagementEnabled()) { toast('Tu cuenta no tiene permiso para administrar los turnos de clientes.'); return; }
     if (!confirm('¿Quitar al cliente de este turno? No se eliminará su ficha ni su historial de asistencias.')) return;
     button.disabled = true;
     try { const result = await removeClientFromTurn({ gymId: membership.gymId, clientUid: button.dataset.client, actorUid: user.uid, turnId: button.dataset.turn }); expandedTurnId = button.dataset.turn; toast(result?.catalogSynced === false ? 'Cliente quitado; ficha e historial conservados. El catálogo público requiere sincronización por un administrador.' : 'Cliente quitado del turno; la ficha y las asistencias se conservaron.'); await render(); }

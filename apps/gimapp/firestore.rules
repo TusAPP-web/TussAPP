@@ -4,30 +4,21 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function teamRecord(gymId) { return get(/databases/$(database)/documents/gyms/$(gymId)/team/$(request.auth.uid)); }
-    function paidPlan(gymId) {
-      let gym = get(/databases/$(database)/documents/gyms/$(gymId)).data;
-      return gym.plan in ['pro', 'gold']
-        && (!('planExpiresAt' in gym) || gym.planExpiresAt == null || gym.planExpiresAt > request.time);
-    }
     function activeMember(gymId) {
       return signedIn()
         && exists(/databases/$(database)/documents/gyms/$(gymId)/team/$(request.auth.uid))
-        && teamRecord(gymId).data.active == true
-        && (teamRecord(gymId).data.role == 'owner' || paidPlan(gymId));
+        && teamRecord(gymId).data.active == true;
     }
     function hasPermission(gymId, permission) {
-      let gym = get(/databases/$(database)/documents/gyms/$(gymId)).data;
-      let goldOnly = permission in ['approveRequests', 'manageSchedule', 'manageClients', 'manageCatalog'];
       return activeMember(gymId) && (
         teamRecord(gymId).data.role == 'owner' ||
         (!('permissions' in teamRecord(gymId).data) && teamRecord(gymId).data.role == 'complete') ||
-        ((!goldOnly || (gym.plan == 'gold' && paidPlan(gymId))) && (
-          (('permissions' in teamRecord(gymId).data) && (permission in teamRecord(gymId).data.permissions) && teamRecord(gymId).data.permissions[permission] == true) ||
+        ((('permissions' in teamRecord(gymId).data) && (permission in teamRecord(gymId).data.permissions) && teamRecord(gymId).data.permissions[permission] == true) ||
           (!('permissions' in teamRecord(gymId).data) && (
             (teamRecord(gymId).data.role == 'intermediate' && permission in ['viewSchedule', 'viewClients', 'viewRequests', 'takeAttendance']) ||
             (teamRecord(gymId).data.role == 'basic' && permission in ['viewSchedule'])
           ))
-        ))
+        )
       );
     }
     function administrator(gymId) {
@@ -43,7 +34,7 @@ service cloud.firestore {
         (!('permissions' in teamRecord(gymId).data) && teamRecord(gymId).data.role in ['complete', 'intermediate']) ||
         (teamRecord(gymId).data.assignedTurnIds is list && turnId in teamRecord(gymId).data.assignedTurnIds));
     }
-    function attendanceManager(gymId) { return paidPlan(gymId) && hasPermission(gymId, 'takeAttendance'); }
+    function attendanceManager(gymId) { return hasPermission(gymId, 'takeAttendance'); }
     function attendanceAdministrator(gymId) {
       return activeMember(gymId) && (teamRecord(gymId).data.role == 'owner' ||
         (!('permissions' in teamRecord(gymId).data) && teamRecord(gymId).data.role in ['complete', 'intermediate']));
@@ -63,7 +54,7 @@ service cloud.firestore {
             || (birthDate.month() == request.time.month() && birthDate.day() <= request.time.day())));
     }
     function createsOwnClientData() { return signedIn() && request.resource.data.clientUid == request.auth.uid; }
-    function premiumClientTurnManagement(gymId) { return paidPlan(gymId) && hasPermission(gymId, 'manageClients'); }
+    function premiumClientTurnManagement(gymId) { return hasPermission(gymId, 'manageClients'); }
     function clientAssignmentAllowed(gymId) {
       return administrator(gymId) || premiumClientTurnManagement(gymId);
     }
@@ -203,7 +194,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'plan', 'status', 'createdAt', 'updatedAt']);
       allow get: if (signedIn() && request.auth.uid == resource.data.ownerUid && activeMember(gymId) && teamRecord(gymId).data.role == 'owner') || hasPermission(gymId, 'manageClients');
       allow list: if false;
-      allow update: if hasPermission(gymId, 'manageSchedule')
+      allow update: if administrator(gymId)
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.plan == resource.data.plan
         && request.resource.data.status == resource.data.status
@@ -328,7 +319,7 @@ service cloud.firestore {
         allow update: if attendanceManager(gymId) && (attendanceAdministrator(gymId) || (resource.data.trainerUid == request.auth.uid && request.resource.data.trainerUid == request.auth.uid && assignedToTurn(gymId, request.resource.data.turnId)));
         allow delete: if administrator(gymId);
       }
-      match /cash/{entryId} { allow read, create, update: if hasPermission(gymId, 'manageCash') && paidPlan(gymId); allow delete: if false; }
+      match /cash/{entryId} { allow read, create, update: if hasPermission(gymId, 'manageCash'); allow delete: if false; }
       match /weeklySchedule/{entryId} { allow read: if hasPermission(gymId, 'manageSchedule') || attendanceAdministrator(gymId); allow write: if hasPermission(gymId, 'manageSchedule'); }
       match /exceptions/{entryId} { allow read: if hasPermission(gymId, 'manageSchedule') || attendanceAdministrator(gymId); allow write: if hasPermission(gymId, 'manageSchedule'); }
       match /audit/{entryId} { allow read: if administrator(gymId); allow create: if hasPermission(gymId, 'approveRequests'); allow update, delete: if false; }
