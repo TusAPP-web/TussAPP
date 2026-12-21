@@ -30,7 +30,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
       - name: Validate Firebase configuration
         run: node -e "JSON.parse(require('fs').readFileSync('firebase.json', 'utf8'))"
       - name: Install Functions dependencies
