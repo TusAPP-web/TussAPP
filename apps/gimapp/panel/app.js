@@ -10,5 +10,5 @@ if (session) {
     await signOutUser();
     window.location.replace('../index.html');
   });
-  await import('./live-panel.js?v=20261201-team-plan-capacity-1');
+  await import('./live-panel.js?v=20261220-ayudas-1');
 }
