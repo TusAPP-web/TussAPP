@@ -1,13 +1,14 @@
 # Puesta en marcha de TusAPP Admin — etapa inicial
 
-TusAPP Admin usa el proyecto Firebase **Punto Electro** (`punto-electro-f3b73`) para iniciar sesión y consultar el permiso del administrador. GimAPP queda separado y no se modifica.
+TusAPP Admin usa el proyecto Firebase que originalmente se llamaba **Punto Electro** (`punto-electro-f3b73`), ahora destinado íntegramente a TusAPP. El usuario confirmó que no necesita conservar datos de Punto Electro. GimAPP conserva su proyecto separado; el plan se actualiza únicamente desde Cloud Functions con permisos IAM, nunca directamente desde el navegador.
 
 ## Estado de configuración confirmado
 
 - Google Authentication: habilitado en Punto Electro.
 - Dominio autorizado: `tusapp-web.github.io`.
 - Configuración web de Punto Electro: guardada en `admin/firebase-config.js`.
-- El panel no lee ni modifica datos de gimnasios, clientes, turnos o pagos.
+- TusAPP Admin lee los datos básicos de gimnasios y el plan vigente para administrar FREE/PRO/GOLD desde el backend.
+- No accede a fichas de clientes, asistencias, turnos, caja ni procesa pagos.
 
 ## 1. Authentication
 
@@ -18,22 +19,31 @@ En Firebase Console, proyecto **Punto Electro**:
 3. Authentication → Configuración → Dominios autorizados.
 4. Confirmar `tusapp-web.github.io`.
 
-La autenticación anónima antigua de Punto Electro todavía puede permanecer habilitada durante esta preparación. No la deshabilites hasta verificar que ninguna función antigua la necesita; luego, si Punto Electro queda dedicado a TusAPP Admin, se puede limpiar.
+El proyecto queda dedicado a TusAPP. Antes de deshabilitar cualquier método de autenticación antiguo, revisar si alguna función de TusAPP todavía lo utiliza; no eliminar usuarios ni configuraciones heredadas sin comprobar su uso.
 
-## 2. Firestore: revisar antes de cambiar reglas
+## 2. Firestore: reglas preparadas
 
-El panel consulta el documento `platformAdmins/{uid}` en Firestore del proyecto Punto Electro. Todavía hay que verificar que Firestore esté disponible en ese proyecto y revisar las reglas que están publicadas.
+Las reglas actuales de TusAPP que compartió el usuario permiten leer y escribir todos los documentos a cualquier usuario autenticado. La regla general debe excluir la colección `platformAdmins`; de lo contrario, una regla específica que deniegue operaciones no las bloquea, porque Firestore combina los permisos coincidentes con OR.
 
-No desplegar las reglas de `apps/gimapp/firestore.rules` en Punto Electro: ese archivo pertenece a GimAPP y no debe usarse como reemplazo de las reglas de Punto Electro.
+Se agregó el archivo completo `admin/firestore.rules`. Mantiene el acceso autenticado actual a los demás documentos y protege `platformAdmins/{uid}`:
+- el administrador solo puede leer su propio documento habilitado;
+- el cliente no puede listar, crear, modificar ni borrar administradores;
+- el registro se provisiona desde Firebase Console.
 
-Cuando se revisen las reglas actuales, agregar dentro del bloque raíz de Firestore una regla específica para `platformAdmins/{uid}` que permita al usuario autenticado leer únicamente su propio documento cuando `enabled == true`, y que niegue escrituras desde el navegador. Antes de publicar, comprobar que no exista una regla más amplia que permita acceso a todos los documentos; las reglas de Firestore se combinan por OR.
+El archivo está conectado a `admin/firebase.json`. Para publicar **solo las reglas** desde la raíz del repositorio, ejecutá en Google Cloud Shell o en un entorno con Firebase CLI autenticado:
+
+```bash
+firebase deploy --config admin/firebase.json --project punto-electro-f3b73 --only firestore:rules
+```
+
+Este comando no despliega las Cloud Functions. No despliegues `apps/gimapp/firestore.rules` en Punto Electro ni despliegues `admin/firestore.rules` en GimAPP.
 
 ## 3. Crear la cuenta administradora
 
 1. Abrir `https://tusapp-web.github.io/TussAPP/admin/`.
 2. Iniciar sesión con Google.
 3. Si la cuenta aún no está habilitada, el panel cerrará la sesión; el usuario puede quedar registrado en Authentication.
-4. En Punto Electro → Authentication → Usuarios, copiar el UID de esa cuenta.
+4. En el proyecto TusAPP (`punto-electro-f3b73`) → Authentication → Usuarios, copiar el UID de esa cuenta.
 
 ## 4. Autorizar el UID en Firestore
 
@@ -55,11 +65,22 @@ Abrir:
 `https://tusapp-web.github.io/TussAPP/admin/`
 
 - Una cuenta sin documento habilitado debe quedar fuera.
-- La cuenta cuyo UID tiene `enabled: true` debe entrar al panel inicial.
-- El panel es informativo: todavía no administra planes ni procesa pagos.
+- La cuenta cuyo UID tiene `enabled: true` debe entrar al panel de administración.
+- Desde el panel se pueden asignar, cambiar o revocar FREE/PRO/GOLD de GimAPP manualmente, una vez desplegadas las funciones y configurados los permisos IAM.
+- Cada administrador habilitado tiene actualmente el mismo permiso para gestionar planes. Habilitá solo personas de confianza; los roles administrativos más granulares quedan para una etapa posterior.
+- No hay checkout, verificación de pago ni login/cuenta pública para visitantes del catálogo.
 
 ## Seguridad y alcance
 
 La configuración web de Firebase es pública y está pensada para el navegador. No incluir claves privadas, credenciales de cuentas de servicio ni secretos de OAuth en el repositorio.
 
-Para administrar planes en los Firebase de otras aplicaciones se necesitará un backend seguro con permisos mínimos y validación de autorización en cada aplicación.
+TusAPP Admin autentica solo a administradores autorizados. El catálogo público no requiere login. Los propietarios de las apps no solicitan upgrades desde TusAPP en esta etapa.
+
+La integración actual administra GimAPP mediante un backend seguro y permisos IAM. El proyecto Firebase `punto-electro-f3b73` queda dedicado a TusAPP Admin y no requiere migración. TurnAPP, ComprAPP y las futuras apps deberán incorporarse por separado con validación de autorización en cada aplicación; no es necesario migrarlas a un único Firebase.
+
+
+## Gestión inicial de planes (nueva etapa)
+
+La consola permite asignar, modificar o revocar FREE, PRO o GOLD manualmente desde TusAPP Admin. En esta etapa los propietarios no solicitan upgrades desde GimAPP. Antes de usarla, seguí todos los requisitos y el procedimiento de despliegue de [`PLANES-IMPLEMENTACION.md`](./PLANES-IMPLEMENTACION.md).
+
+La función se ejecuta en el proyecto Firebase Punto Electro y actualiza GimAPP mediante la cuenta de servicio dedicada `tusapp-admin-runtime@punto-electro-f3b73.iam.gserviceaccount.com`. Antes del primer despliegue, la cuenta de servicio debe tener los dos roles personalizados. La cuenta ya fue creada; aplicá los roles siguiendo [`admin/iam/README.md`](./iam/README.md) desde Google Cloud Shell. El código ya está configurado para usarla; no otorgues acceso cruzado a la cuenta predeterminada de Compute Engine ni a `firebase-adminsdk-fbsvc@...`. No otorgues permisos de escritura al navegador ni despliegues las reglas de GimAPP sobre Punto Electro.

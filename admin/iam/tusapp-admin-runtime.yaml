@@ -1,0 +1,12 @@
+title: TusAPP Admin Runtime
+description: Read and create/update TusAPP Admin platform authorization, subscription, and audit documents.
+stage: GA
+includedPermissions:
+- appengine.applications.get
+- datastore.databases.get
+- datastore.databases.getMetadata
+- datastore.entities.create
+- datastore.entities.get
+- datastore.entities.list
+- datastore.entities.update
+- resourcemanager.projects.get

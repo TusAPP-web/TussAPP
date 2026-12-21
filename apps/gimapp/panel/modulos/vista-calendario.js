@@ -31,7 +31,7 @@ export function setCalendarShowsOnlyScheduledDays(gymId, userId, value) {
   savePreferences();
 }
 
-export function calendarViewHtml({ month, turns, dateKey, esc, gymId, userId }) {
+export function calendarViewHtml({ month, turns, clients = [], dateKey, esc, gymId, userId }) {
   const key = `gimapp-calendar-view-v1:${gymId}:${userId}`;
   loadPreferences(key);
   const scheduledDays = new Set(turns.map(turn => WEEKDAYS.indexOf(turn.day)).filter(day => day >= 0));
@@ -50,9 +50,16 @@ export function calendarViewHtml({ month, turns, dateKey, esc, gymId, userId }) 
     date.setDate(start.getDate() + weekIndex * 7 + day.index);
     const dayTurns = turns.filter(turn => turn.day === WEEKDAYS[date.getDay()])
       .sort((a, b) => String(a.start).localeCompare(String(b.start)));
-    const preview = dayTurns.slice(0, 2).map(turn =>
-      `<span class="turn-chip" title="${esc(turn.start)} · ${esc(turn.discipline)}">${esc(turn.start)} · ${esc(turn.discipline)}</span>`
-    ).join('');
+    const preview = dayTurns.slice(0, 2).map(turn => {
+      const enrolled = clients.filter(client => {
+        const status = String(client?.status ?? '').trim().toLocaleLowerCase('es-AR');
+        return (!status || ['active', 'activo', 'enabled', 'habilitado'].includes(status))
+          && Array.isArray(client.assignedTurnIds) && client.assignedTurnIds.includes(turn.id);
+      }).length;
+      const capacity = Math.max(0, Number(turn.capacity) || 0);
+      const countLabel = ` · ${enrolled}/${capacity}`;
+      return `<span class="turn-chip" title="${esc(turn.start)} · ${esc(turn.discipline)} · ${enrolled} clientes de ${capacity} de cupo">${esc(turn.start)} · ${esc(turn.discipline)}${countLabel}</span>`;
+    }).join('');
     const more = dayTurns.length > 2 ? `<span class="calendar-more-turns">+${dayTurns.length - 2} más</span>` : '';
     return `<button class="calendar-cell ${date.getMonth() !== month.getMonth() ? 'outside' : ''}" data-date="${dateKey(date)}"><span class="day-number">${date.getDate()}</span><span class="day-turn-count">${dayTurns.length} ${dayTurns.length === 1 ? 'turno' : 'turnos'}</span>${preview}${more}</button>`;
   }).join('')).join('');
